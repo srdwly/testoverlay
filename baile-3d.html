@@ -500,8 +500,11 @@ const BODY_M = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad }
 const BATCH = { list: [], mesh: null };
 function batchItem(kind, mat) { const m = new THREE.Object3D(); m.material = mat; m.kind = kind; m.matrixAutoUpdate = false; return m; }
 function flushBatch(dancerList) {
+  let nC = 0, nS = 0; for (const d of dancerList) { nC += d.bones.length; nS += d.joints.length; }
+  if (BATCH.mesh && (nC > BATCH.cap[0] || nS > BATCH.cap[1])) {           // se agregó un lugar extra: mallas más grandes
+    for (const m of Object.values(BATCH.mesh)) { scene.remove(m); m.dispose(); } BATCH.mesh = null; }
   if (!BATCH.mesh) {
-    let nC = 0, nS = 0; for (const d of dancerList) { nC += d.bones.length; nS += d.joints.length; }
+    nC += 40; nS += 40; BATCH.cap = [nC, nS];
     const im = (geo, mat, n, col) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n)); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (col) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); } scene.add(m); return m; };
     BATCH.mesh = { c: im(CYL, BODY_M, nC, true), co: im(CYL, OUTM, nC), s: im(SPH_LO, BODY_M, nS, true), so: im(SPH_LO, OUTM, nS) };
@@ -1301,7 +1304,7 @@ function director(b) {
     if (['entrar', 'volver', 'salir', 'ir', 'irRegalo', 'llevar', 'irTrofeo', 'irSentar', 'irPar'].includes(j.k)) {
       const dx = j.tx - d.origin.x, st = WALK_V * (j.k === 'llevar' && j.big ? 0.8 : 1) * dt;
       if (Math.abs(dx) <= st) { d.origin.x = j.tx;
-        if (j.k === 'salir') { d.grp.visible = false; d.job = { k: 'fuera', b0: b }; d.endAct(); d.actW = 0; d.actFn = null; unbind(d); }
+        if (j.k === 'salir') { d.grp.visible = false; d.job = { k: 'fuera', b0: b }; d.endAct(); d.actW = 0; d.actFn = null; unbind(d); if (!d.person) dropSlot(d); }
         else if (j.k === 'ir') climbTo(d, b, j.side, j.tier);
         else if (j.k === 'irPar') { const P = j.pair, side = j.side, b0 = b; d.job = { k: 'esperarPar', b0: b, g: j.g, pair: P, tidy: true, side };
           d.setAct(bb => { const p = pickPose(side, 0.25 * sstep(b0, b0 + 0.6, bb), j.g.r); p.mz = (P.gz - d.origin.z) * sstep(b0, b0 + 0.6, bb); return p; }); if (++P.n === 2) startPairLift(P, b); }
@@ -1573,7 +1576,27 @@ function bindDancer(p) {
 }
 function unbind(d) { const p = d.person; if (!p) return; d.person = null; p.d = null; d.name = '';
   if (p.leaving && people.get(p.uid) === p) people.delete(p.uid);
-  for (const x of people.values()) if (!x.d && !x.leaving) { bindDancer(x); break; } }   // alguien esperaba lugar
+  const wait = [...people.values()].filter(x => !x.d && !x.leaving).sort((a, c) => isFan(c.uid) - isFan(a.uid));   // alguien esperaba lugar (Quiéreme primero)
+  if (wait[0]) bindDancer(wait[0]); }
+/* QUIÉREME SIEMPRE ENTRA (2026-12-01): con la pista llena se abre un lugar EXTRA (hasta ?extra=8) en vez de sacar a alguien;
+   todos se corren un poco para hacerle espacio. Cuando alguien se va, los lugares extra se cierran solos. */
+const BASE_N = dancers.length, EXTRA = clamp(Math.round(num('extra', 8)), 0, 12);
+function layoutSlots() {
+  const B = getBounds(), M = dancers.length, gap0 = Math.min(1.75, 13.3 / Math.max(1, BASE_N - 1));
+  const gap = M > 1 ? Math.min(gap0, 2 * (B.R - 0.7) / (M - 1)) : 0;
+  dancers.slice().sort((a, c) => a.slotX - c.slotX).forEach((d, k) => { d.slotX = (k - (M - 1) / 2) * gap; const j = d.job;
+    if (!d.grp.visible) return;
+    if (j && (j.k === 'entrar' || j.k === 'volver')) j.tx = d.slotX;
+    else if (idle(d) && Math.abs(d.origin.x - d.slotX) > 0.05) startWalk(d, curB, d.slotX, 'volver'); }); }
+function addSlot() {
+  if (dancers.length >= BASE_N + EXTRA) return false;
+  const order = dancers.slice().sort((a, c) => a.slotX - c.slotX), right = (dancers.length - BASE_N) % 2 === 0, end = right ? order[order.length - 1] : order[0];
+  const z = end && Math.abs(end.origin.z) < 0.3 ? -0.6 : 0, d = new Dancer(dancers.length, V(0, 0, z), 1);
+  d.slotX = (end ? end.slotX : 0) + (right ? 1 : -1); d.origin.x = d.slotX; d.grp.visible = false; d.job = { k: 'fuera', b0: -99 }; d.extra = true;
+  dancers.push(d); layoutSlots(); return true; }
+function dropSlot(d) {                                     // se fue alguien: se cierra un lugar extra
+  if (dancers.length <= BASE_N || d.person || people.size > dancers.length - 1) return;
+  const i = dancers.indexOf(d); if (i < 0) return; dancers.splice(i, 1); scene.remove(d.grp); layoutSlots(); }
 function releaseJob(d) { const j = d.job;
   if (j && j.pair) { const P = j.pair, o = P.L === d ? P.R : P.L; P.g.pairHold = null; P.g.held = null; P.g.claimed = false; P.g.v.set(0, 0, 0); P.g.rest = 0;
     if (o.job && o.job.pair === P) startWalk(o, curB, o.slotX, 'volver'); return; }
@@ -1589,17 +1612,20 @@ const onFloor = () => [...people.values()].filter(p => !p.leaving);
 function getOrSpawn(uid, name, pic, prio) {
   let p = people.get(uid);
   if (p) { if (name && p.name === p.uid && name !== uid) { p.name = String(name).slice(0, 13); if (p.d) { p.d.name = p.name; p.d.nameW = 0; } (DAY.names = DAY.names || {})[uid] = name; }
-    if (p.leaving) { p.leaving = false; if (p.d) { releaseJob(p.d); startWalk(p.d, curB, p.d.slotX, 'volver'); } else bindDancer(p); }
+    if (p.leaving) { p.leaving = false; if (p.d) { releaseJob(p.d); startWalk(p.d, curB, p.d.slotX, 'volver'); } else if (!bindDancer(p) && isFan(uid) && addSlot()) bindDancer(p); }
+    else if (!p.d && isFan(uid) && !bindDancer(p) && addSlot()) bindDancer(p);           // esperaba lugar y mandó Quiéreme: entra YA
     return p; }
-  if (onFloor().length >= dancers.length) {
-    const live = onFloor();
-    const pool = live.filter(x => !isVip(x.uid) && ((x.energy <= 0 && (prio >= 2 || x.guest)) || (prio >= 2 && x.guest)))
+  const fan = isFan(uid);
+  if (onFloor().length >= dancers.length && !(fan && dancers.length < BASE_N + EXTRA)) {   // Quiéreme con lugar extra disponible: no saca a nadie
+    const live = onFloor(), safe = x => !isVip(x.uid) && !isFan(x.uid);                  // a los de Quiéreme nunca se los saca
+    const pool = live.filter(x => safe(x) && ((x.energy <= 0 && (prio >= 2 || x.guest)) || (prio >= 2 && x.guest)))
       .sort((a, b) => ((a.energy > 0) - (b.energy > 0)) || (b.guest - a.guest) || (a.energy - b.energy));
-    if (!pool[0] && prio >= 3) pool.push(...live.filter(x => !isVip(x.uid)).sort((a, b) => (b.guest - a.guest) || (a.energy - b.energy)));
+    if (!pool[0] && (prio >= 3 || fan)) pool.push(...live.filter(safe).sort((a, b) => (b.guest - a.guest) || (a.energy - b.energy)));
     if (!pool[0]) return null;
     leave(pool[0], true);
   }
-  p = makePerson(uid, name, pic); people.set(uid, p); bindDancer(p);   // si no hay muñeco libre todavía, entra apenas salga el otro
+  p = makePerson(uid, name, pic); people.set(uid, p);
+  if (!bindDancer(p) && fan && addSlot()) bindDancer(p);   // si no hay muñeco libre todavía, entra apenas salga el otro (Quiéreme: lugar extra al toque)
   return p;
 }
 function leave(p, fast) {

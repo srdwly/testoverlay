@@ -23,10 +23,10 @@
 
    ENLACE (fuente de navegador en OBS, 1080×1920):
      baile-3d.html#obspass=TU_CONTRASEÑA
-     ?max=8       cuántos bailarines como máximo (1 a 10; con menos, se ven más grandes)
+     ?max=13      cuántos bailarines como máximo (1 a 16)
      (usa los mismos 10 niveles de la pista actual)
      ?piso=1914   altura del piso en px · ?fps=30 · ?bpm=100 · ?diag=1 muestra fps
-     ?limpiar=12  cuántos regalos en el piso antes de que los acomoden · ?vida=60 segundos que dura un regalo
+     ?limpiar=8   cuántos regalos en el piso antes de que los acomoden · ?vida=60 segundos que dura un regalo
      ?demo=1      se juega solo con regalos de prueba · ?test=1 botones de prueba (teclas 1-6, Q, E, L, F, C)
    ════════════════════════════════════════════════════════════════ */
 </script>
@@ -89,13 +89,14 @@ let BPM = num('bpm', 100), BPS = BPM / 60;
      sq         aplastar (+) / estirar (−); lo calcula solo la capa de movimiento            */
 function base() {
   return { mx: 0, mz: 0, yaw: 0, px: 0, py: 0, pz: 0, hipYaw: 0, hipRoll: 0, lean: 0.04, roll: 0, twist: 0, nod: 0, turn: 0, tilt: 0,
-    hL: [0.05, -0.56, 0.06], hR: [0.05, -0.56, 0.06], fL: [0.11, 0, 0.02], fR: [0.11, 0, 0.02], pL: null, pR: null, guitar: 0, strum: 0, fret: 0.5, sq: 0, wind: 0, windPh: 0, flip: 0 };
+    hL: [0.05, -0.56, 0.06], hR: [0.05, -0.56, 0.06], fL: [0.11, 0, 0.02], fR: [0.11, 0, 0.02], pL: null, pR: null, guitar: 0, strum: 0, fret: 0.5, sq: 0, wind: 0, windPh: 0, flip: 0, wheel: 0 };
 }
-const NUMK = ['mx', 'mz', 'yaw', 'px', 'py', 'pz', 'hipYaw', 'hipRoll', 'lean', 'roll', 'twist', 'nod', 'turn', 'tilt', 'guitar', 'strum', 'fret', 'sq', 'wind', 'windPh', 'flip'];
+const NUMK = ['mx', 'mz', 'yaw', 'px', 'py', 'pz', 'hipYaw', 'hipRoll', 'lean', 'roll', 'twist', 'nod', 'turn', 'tilt', 'guitar', 'strum', 'fret', 'sq', 'wind', 'windPh', 'flip', 'wheel'];
 const ARRK = ['hL', 'hR', 'fL', 'fR'];
+const ROTK = { flip: 1, wheel: 1 }, wrapA = a => a - TAU * Math.round(a / TAU);
 function mixPose(A, B, t) {
   const o = base();
-  for (const k of NUMK) o[k] = lerp(A[k], B[k], t);
+  for (const k of NUMK) o[k] = ROTK[k] ? A[k] + wrapA(B[k] - A[k]) * t : lerp(A[k], B[k], t);
   for (const k of ARRK) o[k] = lerp3(A[k], B[k], t);
   for (const k of ['pL', 'pR']) o[k] = A[k] && B[k] ? lerp3(A[k], B[k], t) : (t < 0.5 ? A[k] : B[k]);
   return o;
@@ -128,7 +129,7 @@ const ROBOT = [
   { hL: [0.3, -0.3, 0.0], hR: [0.3, 0.28, 0.02], yaw: -0.8, turn: 0.8, twist: 0.2 },
   { hL: [0.3, 0.28, 0.02], hR: [0.3, 0.28, 0.02], py: -0.16, nod: -0.25 },
 ].map(k => Object.assign(base(), { lean: 0, fL: [0.17, 0, 0.02], fR: [0.17, 0, 0.02] }, k));
-function mixInto(p, A, B, t) { for (const k of NUMK) p[k] = lerp(A[k], B[k], t); for (const k of ARRK) p[k] = lerp3(A[k], B[k], t); return p; }
+function mixInto(p, A, B, t) { for (const k of NUMK) p[k] = ROTK[k] ? A[k] + wrapA(B[k] - A[k]) * t : lerp(A[k], B[k], t); for (const k of ARRK) p[k] = lerp3(A[k], B[k], t); return p; }
 
 const DANCE = {
   basico(b) {
@@ -404,6 +405,11 @@ function solve(p, origin) {
     const qf = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0).applyQuaternion(rootQ), p.flip), c = P.clone();
     for (const key in S) { const v = S[key]; if (v && v.isVector3) v.sub(c).applyQuaternion(qf).add(c); }
     S.headQ.premultiply(qf); S.chestQ.premultiply(qf);
+  }
+  if (p.wheel) {                                   // rueda de carro: gira de costado (en el plano de la pantalla)
+    const qw = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1).applyQuaternion(rootQ), p.wheel), c = P.clone();
+    for (const key in S) { const v = S[key]; if (v && v.isVector3) v.sub(c).applyQuaternion(qw).add(c); }
+    S.headQ.premultiply(qw); S.chestQ.premultiply(qw);
   }
   return S;
 }
@@ -906,7 +912,7 @@ if (GAL) {
   cells.forEach(c => { uctx.font = `800 ${fs}px system-ui, Arial`; const wT = uctx.measureText(c.label).width; if (wT > c.w - 20) uctx.font = `800 ${Math.floor(fs * (c.w - 20) / wT)}px system-ui, Arial`; uctx.lineWidth = 6; uctx.strokeStyle = 'rgba(0,0,0,0.55)'; uctx.strokeText(c.label, c.x + c.w / 2, c.y + fs + 14); uctx.fillStyle = '#fff'; uctx.fillText(c.label, c.x + c.w / 2, c.y + fs + 14);
     uctx.strokeStyle = 'rgba(255,255,255,0.18)'; uctx.lineWidth = 2; uctx.strokeRect(c.x + 4, c.y + 4, c.w - 8, c.h - 8); });
 } else {
-  const N = clamp(Math.round(num('max', 8)), 1, 10), gap = 1.75, lv = Q.get('nivel');
+  const N = clamp(Math.round(num('max', 13)), 1, 16), gap = Math.min(1.75, 13.3 / Math.max(1, N - 1)), lv = Q.get('nivel');
   for (let i = 0; i < N; i++) dancers.push(new Dancer(i, V((i - (N - 1) / 2) * gap, 0, (i % 2) * -0.6), lv ? num('nivel', 1) : LVL_DEMO[i]));
   if (OVL) dancers.forEach(d => { d.slotX = d.origin.x; d.grp.visible = false; d.job = { k: 'fuera', b0: -99 }; });
   const span = Math.max(4.5, N * gap + 1), D = span / 2 / (Math.tan(11 * PI / 180) * (W / H)) / num('escala', 1), cy = num('altura', 3);
@@ -948,7 +954,7 @@ function climbPose(b, side) {
 const gifts = [], sparks = [];
 // ACOMODAR REGALOS: cuando hay ?limpiar= (12) o más regalos quietos en el piso, los muñecos que están libres los recogen
 // y se los llevan caminando fuera de la pantalla, o los lanzan fuera de un tirón. Siguen hasta que quedan ~5 menos.
-const G_LIFE = num('vida', 60), TIDY_AT = Math.max(2, Math.round(num('limpiar', 12)));
+const G_LIFE = num('vida', 60), TIDY_AT = Math.max(2, Math.round(num('limpiar', 8)));
 let tidyOn = false;
 const holdOut = r => clamp(r * 0.95 - 0.16, -0.1, 0.3);                     // manos a los costados del regalo
 const holdHands = (r, big) => big ? [holdOut(r), 0.5, 0.06] : [holdOut(r), -0.16, 0.34];
@@ -963,7 +969,7 @@ function carryPose(b, dir, r, big) {                       // caminar llevando e
 /* REGALOS LANZADOS como en Rosas 7: salen desde abajo (el celular del espectador), enormes cerca de la cámara, hacen un arco
    girando como ficha y caen sobre la escena. El tamaño va en metros para que choquen con los muñecos: una rosa (1 moneda)
    mide como una cabeza y los caros crecen igual que en Rosas 7 (1 + 0,45·log10(monedas), hasta ×2,8). ?regalo= multiplica. */
-const GSZ = num('regalo', 1), G_R1 = 0.17 * GSZ, G_MAX = 2.8, G_TH = 0.22, G_LAYERS = 4, G_NEAR = num('cerca', 14), G_GHOSTS = 3, G_MAXN = clamp(Math.round(num('maxregalos', 40)), 5, 120);
+const GSZ = num('regalo', 1), G_R1 = 0.4 * GSZ, G_MAX = 2.0, PAIR_R = 0.62 * GSZ, G_TH = 0.22, G_LAYERS = 4, G_NEAR = num('cerca', 14), G_GHOSTS = 3, G_MAXN = clamp(Math.round(num('maxregalos', 24)), 5, 120);
 const GIFT_DEMO = [[1, '🌹', 34], [5, '💖', 12], [10, '🍩', 10], [30, '🎸', 8], [99, 'img/sombrero.png', 10], [199, 'img/amplificado.png', 6], [500, 'img/pistola.png', 4], [1000, 'img/galaxia.png', 3]];
 const GIFT_W = GIFT_DEMO.reduce((s, g) => s + g[2], 0);
 const gTex = new Map(), gPlane = new THREE.PlaneGeometry(2, 2);
@@ -984,7 +990,7 @@ function giftMats(src) {                                   // cara, canto y reve
   gTex.set(src, m); return m;
 }
 const rndGift = () => { let k = Math.random() * GIFT_W; for (const g of GIFT_DEMO) if ((k -= g[2]) < 0) return g; return GIFT_DEMO[0]; };
-const gSize = coins => G_R1 * Math.min(G_MAX, 1 + 0.45 * Math.log10(Math.max(1, coins))) * (0.9 + Math.random() * 0.2);
+const gSize = coins => G_R1 * Math.min(G_MAX, 1 + 0.35 * Math.log10(Math.max(1, coins))) * (0.93 + Math.random() * 0.14);   // rosa ≈ 0,8 m (se levanta con las dos manos sobre la cabeza); 99+ monedas ≈ 1,4 m o más (entre dos)
 let bounds = null, lastOB = null, nextGift = 4, nextEvent = 10, nameOf = ['Mari', 'Don Lucho', 'Rosita', 'Jhonny', 'La Pao', 'Ceci', 'Wilmer', 'Pame', 'Kathy', 'Rolo'], spawnCount = 0;
 function worldAt(nx, ny) { const v = V(nx, ny, 0.5).unproject(cam), d = v.sub(cam.position).normalize(), t = -cam.position.z / d.z; return cam.position.clone().addScaledVector(d, t); }
 function camPoint(nx, ny, dist) { const d = V(nx, ny, 0.5).unproject(cam).sub(cam.position).normalize(); return cam.position.clone().addScaledVector(d, dist); }
@@ -1034,11 +1040,11 @@ function startDuel(b) {                                  // duelo de guitarras e
   return false;
 }
 function startGiftPlay(b) {                              // con un regalo quieto: levantarlo como trofeo o sentarse encima
-  const floor = gifts.filter(g => !g.thr && !g.claimed && !g.fade && !g.out && !g.held && g.rest > 0.8 && g.r > 0.2), free = dancers.filter(idle);
+  const floor = gifts.filter(g => !g.thr && !g.claimed && !g.fade && !g.out && !g.held && g.rest > 0.8 && g.r <= PAIR_R), free = dancers.filter(idle);
   if (!floor.length || !free.length) return false;
   let best = null, bd = 1e9; for (const d of free) for (const g of floor) { const dist = Math.abs(d.origin.x - g.p.x); if (dist < bd) { bd = dist; best = [d, g]; } }
   if (bd > 3.5) return false;
-  const [d, g] = best, sit = g.r > 0.26 && g.r < 0.42 && Math.random() < 0.5, side = Math.sign(g.p.x - d.origin.x) || 1;
+  const [d, g] = best, sit = g.r < 0.5 && Math.random() < 0.5, side = Math.sign(g.p.x - d.origin.x) || 1;
   g.claimed = true; startWalk(d, b, sit ? g.p.x : g.p.x - side * (0.36 + g.r * 0.6), sit ? 'irSentar' : 'irTrofeo', { g, side, gp: true }); return true;
 }
 function startTrophy(d, b, g, side) {
@@ -1056,6 +1062,186 @@ function startSit(d, b, g) {
     const sw = Math.sin(bb * PI); sitP.fL = [0.13, 0.05 + 0.05 * sw, dz + 0.42]; sitP.fR = [0.13, 0.05 - 0.05 * sw, dz + 0.42];
     const clap = onBeat(bb) ** 3; sitP.hL = lerp3([0.16, -0.16, 0.3], [-SHW + 0.03, -0.02, 0.32], clap); sitP.hR = sitP.hL.slice();
     return mixPose(p, sitP, k); }, { g, gp: true });
+}
+/* ── MÁS ANIMACIONES (2026-12-01): escalada a 4 alturas, rueda de carro, ola, trencito, lanzamiento, caída de superhéroe ── */
+const CLIMBK = ['ir', 'subir', 'colgar', 'mortal', 'paraca', 'caer'];
+function startClimb(b, forceTier) {                                 // hasta 2 a la vez (uno por lado)
+  const busy = dancers.filter(d => d.job && CLIMBK.includes(d.job.k)); if (busy.length >= 2) return false;
+  const used = busy.map(d => d.job.side), cand = dancers.filter(idle).filter(d => !used.includes(d.slotX < 0 ? -1 : 1)).sort((a, c) => Math.abs(c.slotX) - Math.abs(a.slotX));
+  if (!cand.length) return false; const d = cand[0], side = d.slotX < 0 ? -1 : 1;
+  startWalk(d, b, side * (bounds.R - 0.33), 'ir', { side, tier: forceTier }); return true;
+}
+function climbTo(d, b, side, ft) {                           // 4 alturas: bajo (salta), medio (doble mortal + caída de superhéroe), alto (paracaídas), muy alto (saluda arriba + paracaídas)
+  const T = bounds.top, r = Math.random(), tier = ft >= 0 ? ft : r < 0.22 ? 0 : r < 0.47 ? 1 : r < 0.75 ? 2 : 3;
+  const top = [2.3 + Math.random() * 1.1, 5 + Math.random() * 2.5, T * (0.38 + Math.random() * 0.12), T * (0.62 + Math.random() * 0.12)][tier];
+  const job = { k: 'subir', b0: b, side, top, tier, ph: b, v: clamp(top / 6, CLIMB_V, 2.4) }; d.job = job; d.setAct(() => climbPose(job.ph, side));
+}
+function hangPose(bh, side, tn, tier) {                  // colgado; arriba del todo saluda al público con la mano libre
+  const p = climbPose(bh, side); if (tier < 3) return p;
+  const w = sstep(0, 0.4, tn); p.turn = -side * 0.9 * w; p.nod = lerp(p.nod, -0.1, w);
+  p.hR = lerp3(p.hR, [0.3 + 0.12 * Math.sin(tn * TAU * 1.6), 0.45, -0.3], w); p.fR = lerp3(p.fR, [0.2, 0.3, -0.05], w); return p;
+}
+function jumpOff(d, b, j) {                              // soltarse de la pared: 1 o 2 mortales; con o sin paracaídas
+  const side = j.side, b0 = b, n = j.tier === 1 || j.tier === 3 ? 2 : 1, dur = n === 2 ? 1.15 : 0.75, chute = j.tier >= 2;
+  d.job = { k: 'mortal', b0, side, vx: -side * (j.tier === 0 ? 1.5 : 1.9), vy: j.tier === 0 ? 3.0 : 3.6, dur, chute, tier: j.tier };
+  d.setAct(bb => { const q = clamp((bb - b0) / BPS / dur, 0, 1), p = base(); p.yaw = side * PI / 2; p.flip = -TAU * n * ease(q); p.py = -0.2;
+    const tk = Math.sin(PI * q); p.fL = [0.1, 0.55 * tk, 0.35 * tk]; p.fR = [0.1, 0.55 * tk, 0.35 * tk]; p.hL = [0.12, lerp(-0.2, -0.38, tk), 0.3]; p.hR = [0.12, lerp(-0.2, -0.38, tk), 0.3]; p.nod = 0.4 * tk; return p; }, true);
+}
+function fallPose(side) { const p = base(); p.yaw = side * PI / 2 * 0.4; p.hL = [0.3, 0.42, 0.05]; p.hR = [0.3, 0.42, 0.05]; p.fL = [0.12, 0.12, 0.1]; p.fR = [0.1, 0.04, -0.06]; p.nod = 0.2; p.lean = -0.05; return p; }
+function heroPose(s) {                                   // caída de superhéroe: rodilla al piso, puño al suelo, mira al frente; luego se para
+  const k = s < 2.2 ? 1 : 1 - sstep(2.2, 3, s), p = base(), h = base();
+  h.py = -0.5; h.lean = 0.55; h.nod = -0.45; h.twist = -0.15; h.fL = [0.14, 0, 0.32]; h.fR = [0.1, 0.02, -0.42]; h.pR = [0.2, 0.3, 1];
+  h.hR = [0.02, -0.62, 0.38]; h.hL = [0.32, -0.12, -0.28]; return mixPose(p, h, k);
+}
+function landPose(b0) { return bb => { const s = bb - b0, p = DANCE.basico(bb + 64), up = sstep(0.25, 0.7, s) * (1 - sstep(1.8, 2.5, s)), c = 1 - sstep(0, 0.5, s);   // ¡ta-dá!
+  p.py -= 0.3 * c; p.lean += 0.25 * c; p.yaw *= 0.2; p.hL = lerp3(p.hL, [0.32, 0.5, 0.05], up); p.hR = lerp3(p.hR, [0.32, 0.5, 0.05], up); p.nod -= 0.15 * up; return p; }; }
+function startRueda(d, b) {                              // rueda de carro hacia el centro (1 o 2 vueltas), adelante de la fila
+  if (!d || !idle(d)) return false;
+  const dir = d.slotX > 0 ? -1 : 1, n = Math.random() < 0.5 ? 1 : 2, per = 1.5, b0 = Math.ceil(b), x0 = d.origin.x, dist = 1.85 * n, D = 0.6 + n * per;
+  timed(d, 'rueda', b0, D + 2.2, bb => { const s = bb - b0, q = clamp((s - 0.6) / (n * per), 0, 1), p = base();
+    const k = sstep(0, 0.6, s) * (1 - sstep(D + 1.4, D + 2.2, s)), x = 1 - sstep(D, D + 0.5, s), spin = sstep(0.45, 0.65, s) * x;
+    p.mz = 0.45 * k; p.wheel = q < 1 ? -dir * TAU * n * q : 0; p.py = 0.1 * spin - 0.12 * sstep(0.2, 0.55, s) * (1 - sstep(0.5, 0.65, s));
+    const arms = [0.26, 0.46, 0.02], legs = [0.34, 0.22, 0]; p.hL = lerp3(p.hL, arms, k); p.hR = lerp3(p.hR, arms, k);
+    p.fL = lerp3(p.fL, legs, spin); p.fR = lerp3(p.fR, legs, spin); p.nod = -0.1 * k; p.turn = 0;
+    return mixPose(DANCE.basico(bb + 64), p, k); }, { dir, x0, dist, n, per, wheelGo: true });
+}
+function startOla(b) {                                   // la ola: brazos arriba uno tras otro, ida y vuelta
+  const order = dancers.filter(idle).sort((a, c) => a.slotX - c.slotX); if (order.length < 3) return false;
+  const b0 = Math.ceil(b), n = order.length, dl = 0.3, back = b0 + (n - 1) * dl + 1.2, dur = (back - b0) + (n - 1) * dl + 1.6;
+  const bump = x => sstep(0, 0.35, x) * (1 - sstep(0.45, 0.95, x));
+  order.forEach((d, i) => { const t1 = b0 + i * dl, t2 = back + (n - 1 - i) * dl;
+    timed(d, 'ola', b0, dur, bb => { const p = DANCE.basico(bb + 64), w = Math.max(bump(bb - t1), bump(bb - t2)), up = [0.18, 0.6, 0.04];
+      p.hL = lerp3(p.hL, up, w); p.hR = lerp3(p.hR, up, w); p.py += 0.16 * w; p.yaw *= 1 - w; p.nod -= 0.2 * w; p.fL = lerp3(p.fL, [0.11, 0.12, 0.02], w); p.fR = lerp3(p.fR, [0.11, 0.12, 0.02], w); return p; }); });
+  return true;
+}
+function startConga(b) {                                 // trencito: se juntan en fila adelante, van y vienen con la patadita, y vuelven
+  if (dancers.some(d => d.job && d.job.k === 'conga')) return false;
+  const all = dancers.filter(d => d.grp.visible).sort((a, c) => a.slotX - c.slotX); let grp = [], run = [];
+  for (const d of all) { if (idle(d)) run.push(d); else run = []; if (run.length > grp.length) grp = run.slice(); }   // la fila más larga de vecinos libres
+  if (grp.length < 3) return false; if (grp.length > 6) { const k = Math.floor(Math.random() * (grp.length - 5)); grp = grp.slice(k, k + 6); }
+  const n = grp.length, gap = 0.72, amp = 1.6, half = (n - 1) / 2 * gap + amp + 0.5;
+  let cx = grp.reduce((t, d) => t + d.origin.x, 0) / n; cx = clamp(cx, -bounds.R + half, bounds.R - half);
+  const far = Math.max(...grp.map((d, i) => Math.abs(cx + (i - (n - 1) / 2) * gap - d.origin.x))), b1 = Math.ceil(b + far / WALK_V * BPS) + 1, LEN = 16;
+  grp.forEach((d, i) => { const job = { k: 'conga', b0: b, b1, LEN, xg: cx + (i - (n - 1) / 2) * gap, amp, i, n }; d.job = job;
+    d.setAct(bb => { if (bb < job.b1) { const dx = job.xg - d.origin.x; if (Math.abs(dx) > 0.03) { const p = walkPose(bb, Math.sign(dx)); p.mz = 0.45 * sstep(job.b0, job.b0 + 1, bb); return p; }
+        const p = DANCE.basico(bb + 64); p.mz = 0.45; return p; }
+      const s = bb - job.b1, v = Math.cos(TAU * s / LEN), dir = v >= 0 ? 1 : -1, end = 1 - sstep(LEN - 0.6, LEN, s);
+      const p = walkPose(bb, dir); p.mz = 0.45; p.hipRoll = 0.14 * Math.sin(PI * bb); p.turn = -dir * 0.85;
+      const lead = dir > 0 ? job.i === job.n - 1 : job.i === 0, beat = fr(bb / 4) * 4;
+      if (lead) { const pump = 0.5 + 0.08 * Math.sin(bb * PI); p.hL = [0.2, pump, 0.15]; p.hR = [0.25, -0.2, 0.25]; }
+      else { const sh = [0.0, -0.05, 0.47]; p.hL = sh; p.hR = sh.slice(); }
+      if (beat > 3 && beat < 3.7) { const k = Math.sin(PI * (beat - 3) / 0.7); p.fR = lerp3(p.fR, [0.34, 0.28, 0.08], k); p.lean -= 0.08 * k; }
+      return mixPose(DANCE.basico(bb + 64), p, end); }); });
+  return true;
+}
+function startToss(b) {                                  // lanzamiento: uno se agacha y lanza al otro por los aires (4 a 9 m) con 1 o 2 mortales
+  const order = dancers.filter(idle).sort((a, c) => a.slotX - c.slotX);
+  for (let k = 0; k < order.length - 1; k++) { let A = order[k], F = order[k + 1], gap = F.origin.x - A.origin.x; if (gap > 2.4 || gap < 0.9) continue;
+    if (Math.random() < 0.5) [A, F] = [F, A];
+    const side = Math.sign(A.origin.x - F.origin.x), tx = A.origin.x - side * 0.5, h = 4 + Math.random() * 5, vy0 = Math.sqrt(2 * 9.8 * h), T = 2 * vy0 / 9.8;
+    const b1 = Math.ceil(b + Math.abs(tx - F.origin.x) / WALK_V * BPS) + 2, n = h > 6.5 ? 2 : 1, TB = T * BPS;
+    const fj = { k: 'volar', b0: b, b1, tx, side, vy0, T, n }; F.job = fj;
+    F.setAct(bb => { if (bb < fj.b1 - 1) { const dx = fj.tx - F.origin.x; if (Math.abs(dx) > 0.03) return walkPose(bb, Math.sign(dx)); const p = DANCE.basico(bb + 64); p.yaw = side * 0.6; return p; }
+      if (bb < fj.b1) { const c = sstep(fj.b1 - 1, fj.b1 - 0.35, bb), p = base(); p.yaw = side * PI / 2 * 0.6; p.py = -0.28 * c; p.lean = 0.3 * c; p.hL = [0.15, -0.35, -0.25 * c]; p.hR = p.hL.slice(); return p; }
+      const q = clamp((bb - fj.b1) / TB, 0, 1), f = ease(clamp((q - 0.12) / 0.66, 0, 1)), tk = Math.sin(PI * f), p = base();
+      p.yaw = side * PI / 2; p.flip = -TAU * n * f; p.py = -0.12 * tk;
+      p.fL = [0.1, 0.55 * tk, 0.35 * tk]; p.fR = [0.1, 0.55 * tk, 0.35 * tk];
+      const arm = lerp3([0.22, 0.5, 0.05], [0.12, -0.3, 0.32], tk); p.hL = arm; p.hR = arm.slice(); p.nod = 0.35 * tk - 0.15 * (1 - tk); return p; }, true);
+    timed(A, 'impulso', b, (b1 - b) + TB + 2.4, bb => { const p = DANCE.basico(bb + 64);
+      const c = sstep(b1 - 1.4, b1 - 0.6, bb) * (1 - sstep(b1 - 0.05, b1 + 0.25, bb)), up = sstep(b1 - 0.1, b1 + 0.25, bb) * (1 - sstep(b1 + 0.9, b1 + 1.6, bb));
+      const look = sstep(b1, b1 + 0.5, bb) * (1 - sstep(b1 + TB, b1 + TB + 0.5, bb)), clap = sstep(b1 + TB, b1 + TB + 0.3, bb) * (1 - sstep(b1 + TB + 1.8, b1 + TB + 2.4, bb));
+      const q = base(); q.yaw = -side * PI / 2; q.py = -0.4 * c + 0.05 * up; q.lean = 0.35 * c; q.fL = [0.2, 0, 0.12]; q.fR = [0.2, 0, -0.1];
+      const cup = [-0.02, -0.5, 0.36], lift = [0.05, 0.55, 0.15]; q.hL = lerp3(cup, lift, up); q.hR = q.hL.slice(); q.nod = -0.5 * look;
+      const o = mixPose(p, q, Math.max(c, up, look * 0.6)); o.nod = lerp(o.nod, -0.55, look);
+      const cl = onBeat(bb * 2) ** 3; o.hL = lerp3(o.hL, lerp3([0.16, 0.1, 0.3], [-SHW + 0.03, 0.12, 0.32], cl), clap); o.hR = lerp3(o.hR, lerp3([0.16, 0.1, 0.3], [-SHW + 0.03, 0.12, 0.32], cl), clap);
+      return o; }, { mate: F });
+    return true; }
+  return false;
+}
+function startPair(A, B2, g, b) {                        // regalo grande: lo cargan entre dos y se lo llevan por el borde más cercano
+  const [L, R] = A.origin.x < B2.origin.x ? [A, B2] : [B2, A], off = g.r + 0.3, P = { g, L, R, dir: Math.sign(g.p.x) || 1, n: 0, off, gz: clamp(g.p.z, -0.6, 0.2) };
+  g.claimed = true; startWalk(L, b, g.p.x - off, 'irPar', { g, pair: P, tidy: true, side: 1 }); startWalk(R, b, g.p.x + off, 'irPar', { g, pair: P, tidy: true, side: -1 });
+}
+function startPairLift(P, b) {
+  const g = P.g; P.b0 = b; P.cx = (P.L.origin.x + P.R.origin.x) / 2; g.held = P.L; g.pairHold = { pos: g.p.clone(), from: g.p.clone() };
+  for (const [d, side] of [[P.L, 1], [P.R, -1]]) { d.job = { k: 'par', b0: b, g, pair: P, tidy: true, side }; d.setAct(bb => pairPose(bb, d, side, P)); }
+}
+function pairPose(bb, d, side, P) {                      // agacharse, levantar juntos y caminar: el de adelante lo sostiene por detrás, el de atrás por delante
+  const s = bb - P.b0, r = P.g.r, front = side === -P.dir, c = s < 0.8 ? sstep(0, 0.7, s) : 1 - sstep(0.8, 1.6, s), walk = sstep(1.6, 2.2, s);
+  const hold = [0.13, -0.32 + 0.12 * (1 - c), 0.33], back = [0.15, -0.42, -0.3];
+  const p = pickPose(side, c, r); p.hL = lerp3(p.hL, hold, 1 - c * 0.3); p.hR = p.hL.slice(); p.nod -= 0.15 * (1 - c);
+  const w = walkPose(bb * 0.8, P.dir); w.turn = -P.dir * 0.75; w.lean = front ? 0.12 : -0.06;
+  if (front) { w.hL = back; w.hR = back.slice(); } else { w.hL = hold; w.hR = hold.slice(); }
+  const o = mixPose(p, w, walk); o.mz = P.gz - d.origin.z; return o;
+}
+function updatePair(P, b, dt) {
+  const s = b - P.b0, g = P.g, H = g.pairHold; if (!H) return;
+  if (s > 1.9) P.cx += P.dir * WALK_V * 0.8 * dt;
+  P.L.origin.x = P.cx - P.off; P.R.origin.x = P.cx + P.off;
+  const lift = sstep(0.7, 1.6, s); H.pos.set(lerp(H.from.x, P.cx, lift), lerp(H.from.y, 1.05, lift), lerp(H.from.z, P.gz, lift));
+  if (Math.abs(P.cx) - P.off - 0.5 > bounds.R) { g.pairHold = null; g.held = null; scene.remove(g.m); g.ghosts.forEach(sp => scene.remove(sp)); gifts.splice(gifts.indexOf(g), 1);
+    for (const d of [P.L, P.R]) startWalk(d, b, d.slotX, 'volver'); }
+}
+function startMoonwalk(d, b) {                          // moonwalk de verdad: se desliza hacia atrás cruzando la pista
+  if (!d || !idle(d)) return false; const face = Math.sign(d.slotX) || 1, b0 = Math.ceil(b), dur = 8, x0 = d.origin.x;
+  timed(d, 'moonwalkViaje', b0, dur + 1, bb => { const s = bb - b0, k = sstep(0, 0.5, s) * (1 - sstep(dur, dur + 1, s)), p = DANCE.moonwalk(bb + 64);
+    p.yaw = face * PI / 2; p.mx = 0; p.turn = -face * 0.6; p.mz = 0.35 * k; return mixPose(DANCE.basico(bb + 64), p, k); }, { slide: -face * 2.4, x0, sdur: dur });
+  return true;
+}
+function startDomino(b) {                                // dominó: 4 o más vecinos se caen uno tras otro y se levantan de un salto
+  const all = dancers.filter(d => d.grp.visible).sort((a, c) => a.slotX - c.slotX); let grp = [], run = [];
+  for (const d of all) { if (idle(d)) run.push(d); else run = []; if (run.length > grp.length) grp = run.slice(); }
+  if (grp.length < 4) return false; if (grp.length > 7) grp = grp.slice(0, 7);
+  const dir = Math.random() < 0.5 ? 1 : -1, list = dir > 0 ? grp : grp.slice().reverse(), b0 = Math.ceil(b), dl = 0.45, upAt = b0 + list.length * dl + 2.2;
+  list.forEach((d, i) => { const t0 = b0 + i * dl;
+    timed(d, 'domino', b0, upAt - b0 + 2.4, bb => { const fall = ease(clamp((bb - t0) / 0.7, 0, 1)) * (1 - sstep(upAt, upAt + 1.0, bb)), hop = sstep(upAt + 0.7, upAt + 1.0, bb) * (1 - sstep(upAt + 1.2, upAt + 1.7, bb));
+      const p = DANCE.basico(bb + 64), q = base(); q.wheel = -dir * PI / 2 * fall; q.py = -(STAND - 0.13) * fall + 0.25 * hop; q.nod = 0.1 * fall;
+      q.hL = [0.02, -0.56, 0.02]; q.hR = [0.02, -0.56, 0.02]; q.fL = [0.06, 0, 0]; q.fR = [0.06, 0, 0];
+      const wob = i === 0 ? sstep(t0 - 0.6, t0, bb) * (1 - sstep(t0, t0 + 0.3, bb)) : 0; q.lean = -0.1 * wob;
+      if (hop > 0) { q.hL = lerp3(q.hL, [0.3, 0.5, 0.05], hop); q.hR = lerp3(q.hR, [0.3, 0.5, 0.05], hop); }
+      const stiff = sstep(t0 - 0.4, t0, bb) * (1 - sstep(upAt + 1.4, upAt + 2.2, bb)); return mixPose(p, q, stiff); }); });
+  return true;
+}
+function startPareja(b) {                                // vuelta en pareja: se toman de la mano, uno levanta el brazo y el otro gira por debajo (2 veces)
+  const order = dancers.filter(idle).sort((a, c) => a.slotX - c.slotX);
+  for (let k = 0; k < order.length - 1; k++) { let A = order[k], B2 = order[k + 1]; const gap = B2.origin.x - A.origin.x; if (gap > 2.4 || gap < 0.9) continue;
+    const b0 = Math.ceil(b), dur = 9, near = (gap / 2 - 0.36);
+    const f = (side, lead) => bb => { const s = bb - b0, a = sstep(0, 0.8, s) * (1 - sstep(dur - 0.8, dur, s)), p = DANCE.basico(bb + 64), q = DANCE.basico(bb + 64);
+      q.mx = side * near; q.yaw = side * 0.5; q.turn = -side * 0.3;
+      const inner = side > 0 ? 'hL' : 'hR', up = sstep(1, 1.5, s) * (1 - sstep(6.5, 7.2, s));
+      q[inner] = lerp3([0.18, -0.05, 0.3], [0.14, 0.6, 0.18], up);
+      if (!lead) { const sp = clamp((s - 1.6) / 4.4, 0, 1); q.yaw = side * 0.5 + side * TAU * 2 * ease(sp); q.turn = 0; q.py -= 0.04;
+        q[inner] = lerp3([0.18, -0.05, 0.3], [0.05, 0.62, 0.0], up); }
+      const dip = sstep(7, 7.6, s) * (1 - sstep(8.2, 8.9, s));                 // al final: el que guía se inclina y el otro se tira hacia atrás
+      if (lead) { q.lean += 0.25 * dip; q.py -= 0.15 * dip; } else { q.lean -= 0.45 * dip; q.py -= 0.1 * dip; q.nod -= 0.3 * dip; }
+      return mixPose(p, q, a); };
+    const leadA = Math.random() < 0.5;
+    timed(A, 'pareja', b0, dur, f(1, leadA), { mate: B2 }); timed(B2, 'pareja', b0, dur, f(-1, !leadA), { mate: A }); return true; }
+  return false;
+}
+function startTorre(b) {                                 // torre: uno se sube a los hombros del otro, saluda y se tira con un mortal
+  const order = dancers.filter(idle).sort((a, c) => a.slotX - c.slotX);
+  for (let k = 0; k < order.length - 1; k++) { let A = order[k], T = order[k + 1]; const gap = T.origin.x - A.origin.x; if (gap > 2.4 || gap < 0.9) continue;
+    if (Math.random() < 0.5) [A, T] = [T, A];
+    const side = Math.sign(A.origin.x - T.origin.x), tx = A.origin.x - side * 0.55, b1 = Math.ceil(b + Math.abs(tx - T.origin.x) / WALK_V * BPS) + 2, top = 1.36;
+    const tj = { k: 'torre', b0: b, b1, tx, ax: A.origin.x, side, top, dz: A.origin.z - T.origin.z, base: A }; T.job = tj;
+    T.setAct(bb => { const dzk = sstep(tj.b1 - 1, tj.b1, bb) * (1 - sstep(tj.b1 + 6.2, tj.b1 + 6.6, bb)), s = bb - tj.b1;
+      let p;
+      if (bb < tj.b1 - 0.8) { const dx = tj.tx - T.origin.x; p = Math.abs(dx) > 0.03 ? walkPose(bb, Math.sign(dx)) : DANCE.basico(bb + 64); }
+      else if (s < 0) { const c = sstep(-0.8, -0.2, s); p = base(); p.yaw = side * PI / 2; p.py = -0.25 * c; p.lean = 0.3 * c; p.hL = [0.15, -0.3, -0.25 * c]; p.hR = p.hL.slice(); }
+      else if (s < 0.8) { const u = s / 0.8, tk = Math.sin(PI * u); p = base(); p.yaw = side * PI / 2 * (1 - u); p.fL = [0.1, 0.45 * tk, 0.3 * tk]; p.fR = [0.1, 0.45 * tk, 0.3 * tk]; p.hL = [0.25, 0.45, 0.05]; p.hR = p.hL.slice(); }
+      else if (s < 5.2) { p = base(); const w = Math.sin((s - 0.8) * TAU * 0.9); p.hL = [0.3 + 0.08 * w, 0.48, 0.05]; p.hR = [0.3 - 0.08 * w, 0.48, 0.05]; p.roll = 0.06 * w; p.nod = -0.15; p.fL = [0.09, 0, 0.0]; p.fR = [0.09, 0, 0.0]; p.py = 0.02 * onBeat(bb); }
+      else { const q = clamp((s - 5.2) / BPS / 0.8, 0, 1), tk = Math.sin(PI * q); p = base(); p.yaw = -side * PI / 2; p.flip = -TAU * ease(q); p.py = -0.15 * tk;
+        p.fL = [0.1, 0.55 * tk, 0.35 * tk]; p.fR = p.fL.slice(); p.hL = [0.12, lerp(0.4, -0.38, tk), 0.3 * tk]; p.hR = p.hL.slice(); }
+      p.mz = (p.mz || 0) + tj.dz * dzk; return p; }, true);
+    timed(A, 'torreBase', b, (b1 - b) + 7, bb => { const s = bb - b1, p = DANCE.basico(bb + 64), q = base();
+      const c = sstep(-1, -0.4, s) * (1 - sstep(0.5, 0.9, s)), hold = sstep(0.6, 1, s) * (1 - sstep(5.1, 5.5, s)), clap = sstep(6, 6.3, s) * (1 - sstep(6.6, 7, s));
+      q.yaw = -side * PI / 2 * (1 - sstep(0.4, 0.9, s)); q.py = -0.38 * c - 0.05 * hold * onBeat(bb); q.lean = 0.3 * c; q.fL = [0.17, 0, 0.06]; q.fR = [0.17, 0, -0.04];
+      q.hL = lerp3([-0.02, -0.5, 0.36], [0.0, 0.42, 0.0], hold); q.hR = q.hL.slice(); q.nod = -0.2 * hold;
+      const cl = onBeat(bb * 2) ** 3, ch = lerp3([0.16, 0.1, 0.3], [-SHW + 0.03, 0.12, 0.32], cl);
+      const o = mixPose(p, q, Math.max(c, hold, clap)); if (clap > 0) { o.hL = lerp3(o.hL, ch, clap); o.hR = lerp3(o.hR, ch, clap); } return o; }, { mate: T });
+    return true; }
+  return false;
 }
 function cheer(g) {                                      // cae un regalo grande: los que están cerca saltan y aplauden
   for (const d of dancers) if (idle(d) && Math.abs(d.origin.x - g.p.x) < 2.6 && Math.random() < 0.8) { const b0 = Math.ceil(lastOB + 0.2) + 0.0;
@@ -1076,21 +1262,27 @@ function director(b) {
     const n = 1 + Math.floor(Math.random() * 2.4); for (let k = 0; k < n; k++) { const tgt = vis.length && Math.random() < 0.6 ? vis[Math.floor(Math.random() * vis.length)] : null;
       spawnGift(tgt ? tgt.origin.x + (Math.random() - 0.5) * 0.1 : lerp(bounds.L + 0.4, bounds.R - 0.4, Math.random()), tgt ? tgt.origin.z : (Math.random() - 0.5) * 0.8); } }
   // eventos: trepar + mortal + paracaídas, choque de manos, alguien se va y entra otro
-  if (b > nextEvent) { nextEvent = b + (5 + Math.random() * 4) * clamp(5 / dancers.length, 0.5, 1);   // con más muñecos, más cosas a la vez
+  if (b > nextEvent && Q.get('eventos') !== '0') { nextEvent = b + (5 + Math.random() * 4) * clamp(5 / dancers.length, 0.5, 1);   // con más muñecos, más cosas a la vez
    for (let rep = 0; rep < (dancers.length >= 6 ? 2 : 1); rep++) { const r = Math.random(), vis = dancers.filter(idle);
-    if (r < 0.22 && vis.length && !dancers.some(d => d.job && ['ir', 'subir', 'colgar', 'mortal', 'paraca'].includes(d.job.k))) {
-      const d = vis.sort((a, c) => Math.abs(c.slotX) - Math.abs(a.slotX))[0], side = d.slotX < 0 ? -1 : 1;
-      startWalk(d, b, side * (bounds.R - 0.33), 'ir', { side }); }
-    else if (r < 0.4) { const order = dancers.filter(idle).sort((a, c) => a.slotX - c.slotX);
+    if (r < 0.13) { if (!startClimb(b) && vis.length) startRueda(vis[Math.floor(Math.random() * vis.length)], b); }
+    else if (r < 0.2) { const order = dancers.filter(idle).sort((a, c) => a.slotX - c.slotX);
       for (let k = 0; k < order.length - 1; k++) { const A = order[k], B2 = order[k + 1]; if (B2.slotX - A.slotX < 2.2) { const b0 = Math.ceil(b), gap = B2.slotX - A.slotX;
         A.job = { k: 'chocar', b0, mate: B2 }; B2.job = { k: 'chocar', b0, mate: A };
         const hf = (side, hand) => bb => { const s = clamp((bb - b0) / 2, 0, 1), a = sstep(0, 0.35, s) * (1 - sstep(0.75, 1, s)), hs = sstep(0.2, 0.45, s) * (1 - sstep(0.7, 0.9, s));
           const p = DANCE.basico(bb + 64); p.mx = side * a * (gap / 2 - 0.42); p.yaw = side * 0.95 * a; p.turn = 0;
           p[hand] = lerp3(p[hand], [0.06, 0.34, 0.4], hs); return p; };
         A.setAct(hf(1, 'hR')); B2.setAct(hf(-1, 'hL')); break; } } }
-    else if (r < 0.54) startDuel(b);
-    else if (r < 0.68) { if (vis.length) startWave(vis[Math.floor(Math.random() * vis.length)], b); }
-    else if (r < 0.82) { if (!startGiftPlay(b) && vis.length) startWave(vis[Math.floor(Math.random() * vis.length)], b); }
+    else if (r < 0.26) startDuel(b);
+    else if (r < 0.3) { if (vis.length) startWave(vis[Math.floor(Math.random() * vis.length)], b); }
+    else if (r < 0.37) { if (!startGiftPlay(b) && vis.length) startWave(vis[Math.floor(Math.random() * vis.length)], b); }
+    else if (r < 0.44) { const v2 = dancers.filter(idle); if (v2.length) startRueda(v2[Math.floor(Math.random() * v2.length)], b); }
+    else if (r < 0.52) { if (!startToss(b)) startClimb(b); }
+    else if (r < 0.57) { if (!startOla(b)) startDuel(b); }
+    else if (r < 0.63) { if (!startConga(b)) startDuel(b); }
+    else if (r < 0.71) { if (!startTorre(b)) startPareja(b); }
+    else if (r < 0.79) { if (!startPareja(b)) startDuel(b); }
+    else if (r < 0.87) { const v2 = dancers.filter(idle); if (v2.length) startMoonwalk(v2[Math.floor(Math.random() * v2.length)], b); }
+    else if (r < 0.93) { if (!startDomino(b)) startPareja(b); }
     else { const vis2 = dancers.filter(idle); if (vis2.length) startWave(vis2[Math.floor(Math.random() * vis2.length)], b); } }
   }
   // acomodar: muchos regalos en el piso → los recogen y se los llevan / los lanzan fuera
@@ -1099,46 +1291,68 @@ function director(b) {
     if (tidyOn && floor.length && busy < Math.min(Math.ceil(dancers.length / 2), 1 + Math.floor((floor.length - TIDY_AT + 5) / 2))) {
       let best = null, bd = 1e9; for (const dd of dancers.filter(idle)) for (const gg of floor) { const dist = Math.abs(dd.origin.x - gg.p.x) - gg.age * 0.02; if (dist < bd) { bd = dist; best = [dd, gg]; } }   // el más cercano (y si empatan, el más viejo)
       if (best) { const [d, g] = best;
-        const side = Math.sign(g.p.x) || 1, mode = g.r > 0.3 || Math.random() < 0.35 ? 'llevar' : 'lanzar';
-        g.claimed = true; startWalk(d, b, g.p.x - side * (0.36 + g.r * 0.6), 'irRegalo', { g, side, mode, tidy: true }); } } }
+        if (g.r > PAIR_R) { const mate = dancers.filter(x => idle(x) && x !== d).sort((a, c) => Math.abs(a.origin.x - g.p.x) - Math.abs(c.origin.x - g.p.x))[0]; if (mate) startPair(d, mate, g, b); }
+        else { const side = Math.sign(g.p.x) || 1, mode = g.r > 0.5 || Math.random() < 0.35 ? 'llevar' : 'lanzar';
+        g.claimed = true; startWalk(d, b, g.p.x - side * (0.36 + g.r * 0.6), 'irRegalo', { g, side, mode, tidy: true }); } } } }
   // (sin patadas: pedido de Rodrigo 2026-11-24)
   // trabajos de cada uno
   for (const d of dancers) { const j = d.job; if (!j) continue; const tj = (b - j.b0) / BPS;
     if ((j.tidy || j.gp) && j.g && !gifts.includes(j.g)) { startWalk(d, b, d.slotX, 'volver'); continue; }   // el regalo ya no está
-    if (['entrar', 'volver', 'salir', 'ir', 'irRegalo', 'llevar', 'irTrofeo', 'irSentar'].includes(j.k)) {
+    if (['entrar', 'volver', 'salir', 'ir', 'irRegalo', 'llevar', 'irTrofeo', 'irSentar', 'irPar'].includes(j.k)) {
       const dx = j.tx - d.origin.x, st = WALK_V * (j.k === 'llevar' && j.big ? 0.8 : 1) * dt;
       if (Math.abs(dx) <= st) { d.origin.x = j.tx;
         if (j.k === 'salir') { d.grp.visible = false; d.job = { k: 'fuera', b0: b }; d.endAct(); d.actW = 0; d.actFn = null; unbind(d); }
-        else if (j.k === 'ir') { const side = j.side, top = Math.min(4.2, bounds.top * 0.3); d.job = { k: 'subir', b0: b, side, top }; d.setAct(bb => climbPose(bb, side)); }
+        else if (j.k === 'ir') climbTo(d, b, j.side, j.tier);
+        else if (j.k === 'irPar') { const P = j.pair, side = j.side, b0 = b; d.job = { k: 'esperarPar', b0: b, g: j.g, pair: P, tidy: true, side };
+          d.setAct(bb => { const p = pickPose(side, 0.25 * sstep(b0, b0 + 0.6, bb), j.g.r); p.mz = (P.gz - d.origin.z) * sstep(b0, b0 + 0.6, bb); return p; }); if (++P.n === 2) startPairLift(P, b); }
         else if (j.k === 'irTrofeo') startTrophy(d, b, j.g, j.side);
         else if (j.k === 'irSentar') startSit(d, b, j.g);
-        else if (j.k === 'irRegalo') { const { g, side, mode } = j, b0 = b, big = mode === 'llevar' && g.r > 0.24;
+        else if (j.k === 'irRegalo') { const { g, side, mode } = j, b0 = b, big = mode === 'llevar';
           d.job = { k: 'agarrar', b0, g, side, mode, big, tidy: true };
           d.setAct(bb => { const s = clamp((bb - b0) / 1.3, 0, 1), c = s < 0.45 ? sstep(0, 0.45, s) : 1 - sstep(0.55, 1, s), p = pickPose(side, c, g.r);
             if (s > 0.5) { const h = mode === 'lanzar' ? [holdOut(g.r), -0.2, 0.3] : holdHands(g.r, big), k = sstep(0.5, 1, s); p.hL = lerp3(p.hL, h, k); p.hR = lerp3(p.hR, h, k); } return p; }); }
         else if (j.k === 'llevar') { const g = j.g; g.held = null; scene.remove(g.m); g.ghosts.forEach(sp => scene.remove(sp)); gifts.splice(gifts.indexOf(g), 1); startWalk(d, b, d.slotX, 'volver'); }
         else { d.job = null; d.endAct(); } }
       else d.origin.x += Math.sign(dx) * st;
-    } else if (j.k === 'subir') { d.origin.y += CLIMB_V * dt * (0.6 + 0.4 * Math.sin(PI * fr(b))) / 0.8; if (d.origin.y >= j.top) { const bh = b; d.job = { k: 'colgar', b0: b, side: j.side }; d.setAct(() => climbPose(bh, j.side)); } }
-    else if (j.k === 'colgar') { if (tj > 0.45) { const side = j.side, b0 = b; d.job = { k: 'mortal', b0, side, vx: -side * 1.9, vy: 3.4 };
-        d.setAct(bb => { const q = clamp((bb - b0) / BPS / 0.75, 0, 1), p = base(); p.yaw = side * PI / 2; p.flip = -TAU * ease(q); p.py = -0.2;
-          const tk = Math.sin(PI * q); p.fL = [0.1, 0.55 * tk, 0.35 * tk]; p.fR = [0.1, 0.55 * tk, 0.35 * tk]; p.hL = [0.12, lerp(-0.2, -0.38, tk), 0.3]; p.hR = [0.12, lerp(-0.2, -0.38, tk), 0.3]; p.nod = 0.4 * tk; return p; }, true); } }
+    } else if (j.k === 'subir') { j.ph += dt * BPS * j.v / CLIMB_V; d.origin.y += j.v * dt * (0.6 + 0.4 * Math.sin(PI * fr(j.ph))) / 0.855;
+      if (d.origin.y >= j.top) { const bh = j.ph, side = j.side, tier = j.tier, b0 = b; d.job = { k: 'colgar', b0: b, side, tier }; d.setAct(bb => hangPose(bh, side, (bb - b0) / BPS, tier)); } }
+    else if (j.k === 'colgar') { if (tj > (j.tier === 3 ? 1.9 : 0.45)) jumpOff(d, b, j); }
     else if (j.k === 'mortal' || j.k === 'paraca') {
-      if (j.k === 'mortal') { j.vy -= 9.8 * dt; if (tj > 0.75) { j.k = 'paraca'; j.b1 = b; d.chute = { s: 0, sway: 0, down: false, dir: -j.side };
+      if (j.k === 'mortal') { j.vy -= 9.8 * dt; if (tj > j.dur && !j.chute) { const side = j.side; j.k = 'caer'; d.setAct(() => fallPose(side)); }
+        else if (tj > j.dur) { j.k = 'paraca'; j.b1 = b; d.chute = { s: 0, sway: 0, down: false, dir: -j.side };
           const side = j.side, b1 = b; d.setAct(bb => { const q = (bb - b1) / BPS, p = base(); p.yaw = side * PI / 2 * (1 - sstep(0.3, 2.2, q)); p.hL = [0.1, 0.5, 0.0]; p.hR = [0.1, 0.5, 0.0];
             const sw = Math.sin(q * 3.1); p.fL = [0.1, 0.05 * sw, 0.06]; p.fR = [0.1, -0.05 * sw, -0.04]; p.lean = -0.05; p.nod = -0.2; return p; }, true); } }
       else { const c = d.chute; c.s = Math.min(1.2, c.s + dt * 2.4); const q = (b - j.b1) / BPS; c.sway = 0.22 * Math.sin(q * 2.1) * sstep(0, 1, q);
-        j.vy += (-0.9 - j.vy) * Math.min(1, dt * 3); j.vx += (Math.cos(q * 2.1) * 0.35 * -j.side - j.vx) * Math.min(1, dt * 2); }
+        j.vy += (-(0.9 + 0.13 * d.origin.y) - j.vy) * Math.min(1, dt * 3); j.vx += (Math.cos(q * 2.1) * 0.35 * -j.side - j.vx) * Math.min(1, dt * 2); }
       d.origin.x = clamp(d.origin.x + j.vx * dt, bounds.L + 0.35, bounds.R - 0.35); d.origin.y += j.vy * dt;
       if (j.k === 'paraca' && d.origin.y <= 0) { d.origin.y = 0; d.chute.down = true; d.bump(0.8); d.job = { k: 'aterrizar', b0: b }; d.endAct(); }
+    } else if (j.k === 'caer') { j.vy -= 9.8 * dt; d.origin.x = clamp(d.origin.x + j.vx * dt, bounds.L + 0.35, bounds.R - 0.35); d.origin.y += j.vy * dt;
+      if (d.origin.y <= 0) { d.origin.y = 0; d.bump(1.4); const hero = j.tier === 1, b0 = b;
+        for (let k = 0; k < (hero ? 5 : 2); k++) spark(d.origin.clone().add(V((Math.random() - 0.5) * 0.9, 0.05, 0.1)), hero ? 0xffe27a : 0xffffff);
+        if (hero) timed(d, 'heroe', b0, 3.2, bb => heroPose(bb - b0)); else timed(d, 'tada', b0, 2.5, landPose(b0)); }
+    } else if (j.k === 'par') { if (d === j.pair.L) updatePair(j.pair, b, dt);
+    } else if (j.k === 'torre') { const s = b - j.b1;
+      if (s < 0) { const dx = j.tx - d.origin.x, st = WALK_V * dt; d.origin.x = Math.abs(dx) <= st ? j.tx : d.origin.x + Math.sign(dx) * st; }
+      else if (s < 0.8) { const u = s / 0.8; d.origin.x = lerp(j.tx, j.ax, ease(u)); d.origin.y = j.top * u + 1.0 * Math.sin(PI * u); }
+      else if (s < 5.2) { d.origin.x = j.ax; d.origin.y = j.top; if (!j.on) { j.on = true; d.bump(0.5); j.base.bump(0.7); } }
+      else { if (!j.off) { j.off = true; j.vy = 4.2; j.vx = -j.side * 1.3; } j.vy -= 9.8 * dt; d.origin.x += j.vx * dt; d.origin.y += j.vy * dt;
+        if (d.origin.y <= 0 && j.vy < 0) { d.origin.y = 0; d.bump(1.1); const b0 = b; timed(d, 'tada', b0, 2.5, landPose(b0)); } }
+    } else if (j.k === 'conga') { if (b < j.b1) { const dx = j.xg - d.origin.x, st = WALK_V * dt; d.origin.x = Math.abs(dx) <= st ? j.xg : d.origin.x + Math.sign(dx) * st; }
+      else { const s2 = b - j.b1; d.origin.x = j.xg + j.amp * Math.sin(TAU * s2 / j.LEN); if (s2 >= j.LEN) { d.origin.x = j.xg; startWalk(d, b, d.slotX, 'volver'); } }
+    } else if (j.k === 'volar') { if (b < j.b1) { const dx = j.tx - d.origin.x, st = WALK_V * dt; d.origin.x = Math.abs(dx) <= st ? j.tx : d.origin.x + Math.sign(dx) * st; }
+      else { if (!j.up) { j.up = true; j.vy = j.vy0; d.bump(0.5); spark(d.origin.clone().add(V(0, 0.1, 0.1)), 0xfff1a8); }
+        j.vy -= 9.8 * dt; d.origin.y += j.vy * dt;
+        if (d.origin.y <= 0 && j.vy < 0) { d.origin.y = 0; d.bump(1.1); const b0 = b; timed(d, 'tada', b0, 2.5, landPose(b0)); } }
     } else if (j.timed) {
+      if (j.wheelGo) d.origin.x = j.x0 + j.dir * j.dist * clamp((b - j.b0 - 0.6) / (j.n * j.per), 0, 1);
+      if (j.slide) d.origin.x = j.x0 + j.slide * clamp((b - j.b0 - 0.5) / j.sdur, 0, 1);
       if (j.k === 'trofeo') { const g = j.g, s = b - j.b0;
         if (!g.held && s >= 0.6 && s < 5.6) { g.held = d; g.v.set(0, 0, 0); }
         g.big = s > 1.2 && s < 5.1;
         if (g.held && s >= 5.6) { g.held = null; g.claimed = false; g.v.set(0, 0, 0); g.rest = 0; g.flat = false; } }
       if (j.k === 'duelo' && !j.hit && b >= j.b0 + 7.7 && d.slotX < j.mate.slotX) { j.hit = true; spark(d.S.H.clone().lerp(j.mate.S.H, 0.5).add(V(0, 0.3, 0)), 0xffe27a); d.bump(0.6); j.mate.bump(0.6); }
       if (b >= j.b0 + j.dur) { if (j.g) { j.g.claimed = false; if (j.g.held === d) j.g.held = null; }
-        if (_timedEnd(d)) {} else if (['trofeo', 'sentarse'].includes(j.k)) startWalk(d, b, d.slotX, 'volver'); else { d.job = null; d.endAct(); } }
+        if (_timedEnd(d)) {} else if (['trofeo', 'sentarse'].includes(j.k) || Math.abs(d.origin.x - d.slotX) > 0.05) startWalk(d, b, d.slotX, 'volver'); else { d.job = null; d.endAct(); } }
     } else if (j.k === 'agarrar') { const g = j.g;
       if (!g.held && b >= j.b0 + 0.6) { g.held = d; g.big = j.big; g.v.set(0, 0, 0); g.rest = 0; }
       if (b >= j.b0 + 1.3) { const side = j.side, big = j.big, r = g.r;
@@ -1162,8 +1376,9 @@ function director(b) {
   }
   // física de los regalos
   const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _wq = new THREE.Quaternion(), _wv = V(0, 0, 0);
-  for (let k = gifts.length - 1; k >= 0; k--) { const g = gifts[k]; g.age += dt; g.cd -= dt;
-    if (g.held) {                                             // en las manos de un muñeco
+  for (let k = gifts.length - 1; k >= 0; k--) { const g = gifts[k]; if (!g.claimed) g.age += dt; g.cd -= dt;
+    if (g.pairHold) { g.p.copy(g.pairHold.pos); g.v.set(0, 0, 0); g.rest = 0; }   // entre dos muñecos
+    else if (g.held) {                                             // en las manos de un muñeco
       const S = g.held.S; if (S) { g.p.copy(S.haL).lerp(S.haR, 0.5); const ht = g.big ? 0.75 : 0.15; g.hy = g.hy === undefined ? ht : lerp(g.hy, ht, Math.min(1, dt * 8)); g.p.y += g.r * g.hy; }
       g.v.set(0, 0, 0); g.rest = 0;
     } else if (g.out) {                                       // lanzado fuera: vuela sin chocar y desaparece al salir
@@ -1186,7 +1401,7 @@ function director(b) {
         n.divideScalar(L); const push = (R - L) / 2; g.p.addScaledVector(n, push); o.p.addScaledVector(n, -push);
         const rv = g.v.clone().sub(o.v).dot(n); if (rv < 0) { g.v.addScaledVector(n, -rv * 0.6); o.v.addScaledVector(n, rv * 0.6); } }
       if (g.p.y < g.r) { const hard = g.v.y < -2; g.p.y = g.r; if (g.v.y < 0) g.v.y *= -0.3; g.v.x *= 0.82; g.v.z *= 0.82; g.w.multiplyScalar(0.7); if (Math.abs(g.v.y) < 0.5) g.v.y = 0;
-        if (hard && !g.landed) { g.landed = true; spark(V(g.p.x, 0.05, g.p.z), 0xffffff); if (g.r > 0.3) cheer(g); } }
+        if (hard && !g.landed) { g.landed = true; spark(V(g.p.x, 0.05, g.p.z), 0xffffff); if (g.r > PAIR_R) cheer(g); } }
       g.p.z = clamp(g.p.z, -1.0, FRONT_Z);
       if (g.p.x < bounds.L + g.r || g.p.x > bounds.R - g.r) { g.p.x = clamp(g.p.x, bounds.L + g.r, bounds.R - g.r); g.v.x *= -0.5; }
     }
@@ -1203,12 +1418,13 @@ function director(b) {
 }
 const nameRects = [], _nv = new THREE.Vector3(), _nUp = new THREE.Vector3(0, 0.62, 0);
 function drawNames() {
+  const NAMEF = dancers.length > 9 ? '800 22px system-ui, Arial' : '800 26px system-ui, Arial';
   for (const r of nameRects) uctx.clearRect(r[0], r[1], r[2], r[3]); nameRects.length = 0;      // solo borra donde había nombres (no toda la pantalla)
-  uctx.font = '800 26px system-ui, Arial'; uctx.textAlign = 'center'; uctx.textBaseline = 'alphabetic'; uctx.lineJoin = 'round';
+  uctx.font = NAMEF; uctx.textAlign = 'center'; uctx.textBaseline = 'alphabetic'; uctx.lineJoin = 'round';
   const tn = performance.now() / 1000;
   const labs = [];                                            // nombres que se tocan: el siguiente sube una fila
   for (const d of dancers) { if (!d.grp.visible || !d.S || !d.name) continue; const v = _nv.copy(d.S.H).add(_nUp).project(cam);
-    uctx.font = '800 26px system-ui, Arial';
+    uctx.font = NAMEF;
     const w = (d.nameW = d.nameW && d.nameFor === d.name ? d.nameW : (d.nameFor = d.name, uctx.measureText(d.name).width)) + 16;
     labs.push({ d, x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, w: Math.max(w, 92) }); }
   labs.sort((a, c) => a.x - c.x);
@@ -1216,7 +1432,7 @@ function drawNames() {
     while (labs.slice(0, i).some(o => o.row === row && Math.abs(o.x - L.x) < (o.w + L.w) / 2 && Math.abs(o.y0 - L.y) < 90)) row++;
     L.row = row; L.y0 = L.y; L.d.nameRow = lerp(L.d.nameRow || 0, row, 0.2); }
   for (const { d, x, y: y0, w } of labs) { const y = y0 - d.nameRow * 46;
-    uctx.font = '800 26px system-ui, Arial';
+    uctx.font = NAMEF;
     uctx.lineWidth = 6; uctx.strokeStyle = 'rgba(0,0,0,0.6)'; uctx.strokeText(d.name, x, y); uctx.fillStyle = '#fff'; uctx.fillText(d.name, x, y); nameRects.push([x - w / 2, y - 30, w, 42]);
     const p = d.person;
     if (p) { const bw = 84, e = p.forever ? 1 : clamp(p.energy / capOf(p), 0, 1);                 // barra = tanque (celeste si tiene más de 10 min)
@@ -1358,7 +1574,10 @@ function bindDancer(p) {
 function unbind(d) { const p = d.person; if (!p) return; d.person = null; p.d = null; d.name = '';
   if (p.leaving && people.get(p.uid) === p) people.delete(p.uid);
   for (const x of people.values()) if (!x.d && !x.leaving) { bindDancer(x); break; } }   // alguien esperaba lugar
-function releaseJob(d) { const j = d.job; if (j && j.g) { j.g.claimed = false; if (j.g.held === d) { j.g.held = null; j.g.v.set(0, 0, 0); } } }
+function releaseJob(d) { const j = d.job;
+  if (j && j.pair) { const P = j.pair, o = P.L === d ? P.R : P.L; P.g.pairHold = null; P.g.held = null; P.g.claimed = false; P.g.v.set(0, 0, 0); P.g.rest = 0;
+    if (o.job && o.job.pair === P) startWalk(o, curB, o.slotX, 'volver'); return; }
+  if (j && j.g) { j.g.claimed = false; if (j.g.held === d) { j.g.held = null; j.g.v.set(0, 0, 0); } } }
 function getBounds() { if (!bounds) { const f = worldAt(1, -0.958); bounds = { R: f.x, L: -f.x, top: worldAt(0, 1).y }; } return bounds; }
 function makePerson(uid, name, pic) {
   const fan = isFan(uid), coins = DAY.coins[uid] || 0;
@@ -1557,7 +1776,7 @@ loadPista();
 setTimeout(() => { getBounds(); for (const p of people.values()) if (!p.d) bindDancer(p); }, 300);
 if (Q.get('demo') === '1') setInterval(demoTick, num('demoms', 1300)); else if (Q.get('test') !== '1' || Q.get('ws') === '1') connect();
 
-window.__s3d = { dancers, DANCE, ORDER, render, renderer, scene, gifts, people, handle, setDance: d => { fixed = d; choreo.dirty = true; } };
+window.__s3d = { dancers, DANCE, ORDER, render, renderer, scene, gifts, people, handle, getBounds, anim: { startClimb, startRueda, startOla, startConga, startToss, startMoonwalk, startDomino, startPareja, startTorre, curB: () => curB }, setDance: d => { fixed = d; choreo.dirty = true; } };
 </script>
 </body>
 </html>

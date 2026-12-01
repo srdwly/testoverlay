@@ -93,9 +93,10 @@ function base() {
 }
 const NUMK = ['mx', 'mz', 'yaw', 'px', 'py', 'pz', 'hipYaw', 'hipRoll', 'lean', 'roll', 'twist', 'nod', 'turn', 'tilt', 'guitar', 'strum', 'fret', 'sq', 'wind', 'windPh', 'flip', 'wheel'];
 const ARRK = ['hL', 'hR', 'fL', 'fR'];
+const ROTK = { flip: 1, wheel: 1 }, wrapA = a => a - TAU * Math.round(a / TAU);
 function mixPose(A, B, t) {
   const o = base();
-  for (const k of NUMK) o[k] = lerp(A[k], B[k], t);
+  for (const k of NUMK) o[k] = ROTK[k] ? A[k] + wrapA(B[k] - A[k]) * t : lerp(A[k], B[k], t);
   for (const k of ARRK) o[k] = lerp3(A[k], B[k], t);
   for (const k of ['pL', 'pR']) o[k] = A[k] && B[k] ? lerp3(A[k], B[k], t) : (t < 0.5 ? A[k] : B[k]);
   return o;
@@ -128,7 +129,7 @@ const ROBOT = [
   { hL: [0.3, -0.3, 0.0], hR: [0.3, 0.28, 0.02], yaw: -0.8, turn: 0.8, twist: 0.2 },
   { hL: [0.3, 0.28, 0.02], hR: [0.3, 0.28, 0.02], py: -0.16, nod: -0.25 },
 ].map(k => Object.assign(base(), { lean: 0, fL: [0.17, 0, 0.02], fR: [0.17, 0, 0.02] }, k));
-function mixInto(p, A, B, t) { for (const k of NUMK) p[k] = lerp(A[k], B[k], t); for (const k of ARRK) p[k] = lerp3(A[k], B[k], t); return p; }
+function mixInto(p, A, B, t) { for (const k of NUMK) p[k] = ROTK[k] ? A[k] + wrapA(B[k] - A[k]) * t : lerp(A[k], B[k], t); for (const k of ARRK) p[k] = lerp3(A[k], B[k], t); return p; }
 
 const DANCE = {
   basico(b) {
@@ -1099,7 +1100,7 @@ function startRueda(d, b) {                              // rueda de carro hacia
   const dir = d.slotX > 0 ? -1 : 1, n = Math.random() < 0.5 ? 1 : 2, per = 1.5, b0 = Math.ceil(b), x0 = d.origin.x, dist = 1.85 * n, D = 0.6 + n * per;
   timed(d, 'rueda', b0, D + 2.2, bb => { const s = bb - b0, q = clamp((s - 0.6) / (n * per), 0, 1), p = base();
     const k = sstep(0, 0.6, s) * (1 - sstep(D + 1.4, D + 2.2, s)), x = 1 - sstep(D, D + 0.5, s), spin = sstep(0.45, 0.65, s) * x;
-    p.mz = 0.45 * k; p.wheel = -dir * TAU * n * q; p.py = 0.1 * spin - 0.12 * sstep(0.2, 0.55, s) * (1 - sstep(0.5, 0.65, s));
+    p.mz = 0.45 * k; p.wheel = q < 1 ? dir * TAU * n * q : 0; p.py = 0.1 * spin - 0.12 * sstep(0.2, 0.55, s) * (1 - sstep(0.5, 0.65, s));
     const arms = [0.26, 0.46, 0.02], legs = [0.34, 0.22, 0]; p.hL = lerp3(p.hL, arms, k); p.hR = lerp3(p.hR, arms, k);
     p.fL = lerp3(p.fL, legs, spin); p.fR = lerp3(p.fR, legs, spin); p.nod = -0.1 * k; p.turn = 0;
     return mixPose(DANCE.basico(bb + 64), p, k); }, { dir, x0, dist, n, per, wheelGo: true });
@@ -1181,6 +1182,67 @@ function updatePair(P, b, dt) {
   if (Math.abs(P.cx) - P.off - 0.5 > bounds.R) { g.pairHold = null; g.held = null; scene.remove(g.m); g.ghosts.forEach(sp => scene.remove(sp)); gifts.splice(gifts.indexOf(g), 1);
     for (const d of [P.L, P.R]) startWalk(d, b, d.slotX, 'volver'); }
 }
+function startMoonwalk(d, b) {                          // moonwalk de verdad: se desliza hacia atrás cruzando la pista
+  if (!d || !idle(d)) return false; const face = Math.sign(d.slotX) || 1, b0 = Math.ceil(b), dur = 8, x0 = d.origin.x;
+  timed(d, 'moonwalkViaje', b0, dur + 1, bb => { const s = bb - b0, k = sstep(0, 0.5, s) * (1 - sstep(dur, dur + 1, s)), p = DANCE.moonwalk(bb + 64);
+    p.yaw = face * PI / 2; p.mx = 0; p.turn = -face * 0.6; p.mz = 0.35 * k; return mixPose(DANCE.basico(bb + 64), p, k); }, { slide: -face * 2.4, x0, sdur: dur });
+  return true;
+}
+function startDomino(b) {                                // dominó: 4 o más vecinos se caen uno tras otro y se levantan de un salto
+  const all = dancers.filter(d => d.grp.visible).sort((a, c) => a.slotX - c.slotX); let grp = [], run = [];
+  for (const d of all) { if (idle(d)) run.push(d); else run = []; if (run.length > grp.length) grp = run.slice(); }
+  if (grp.length < 4) return false; if (grp.length > 7) grp = grp.slice(0, 7);
+  const dir = Math.random() < 0.5 ? 1 : -1, list = dir > 0 ? grp : grp.slice().reverse(), b0 = Math.ceil(b), dl = 0.45, upAt = b0 + list.length * dl + 2.2;
+  list.forEach((d, i) => { const t0 = b0 + i * dl;
+    timed(d, 'domino', b0, upAt - b0 + 2.4, bb => { const fall = ease(clamp((bb - t0) / 0.7, 0, 1)) * (1 - sstep(upAt, upAt + 1.0, bb)), hop = sstep(upAt + 0.7, upAt + 1.0, bb) * (1 - sstep(upAt + 1.2, upAt + 1.7, bb));
+      const p = DANCE.basico(bb + 64), q = base(); q.wheel = dir * PI / 2 * fall; q.py = -(STAND - 0.13) * fall + 0.25 * hop; q.nod = 0.1 * fall;
+      q.hL = [0.02, -0.56, 0.02]; q.hR = [0.02, -0.56, 0.02]; q.fL = [0.06, 0, 0]; q.fR = [0.06, 0, 0];
+      const wob = i === 0 ? sstep(t0 - 0.6, t0, bb) * (1 - sstep(t0, t0 + 0.3, bb)) : 0; q.lean = -0.1 * wob;
+      if (hop > 0) { q.hL = lerp3(q.hL, [0.3, 0.5, 0.05], hop); q.hR = lerp3(q.hR, [0.3, 0.5, 0.05], hop); }
+      const stiff = sstep(t0 - 0.4, t0, bb) * (1 - sstep(upAt + 1.4, upAt + 2.2, bb)); return mixPose(p, q, stiff); }); });
+  return true;
+}
+function startPareja(b) {                                // vuelta en pareja: se toman de la mano, uno levanta el brazo y el otro gira por debajo (2 veces)
+  const order = dancers.filter(idle).sort((a, c) => a.slotX - c.slotX);
+  for (let k = 0; k < order.length - 1; k++) { let A = order[k], B2 = order[k + 1]; const gap = B2.origin.x - A.origin.x; if (gap > 2.4 || gap < 0.9) continue;
+    const b0 = Math.ceil(b), dur = 9, near = (gap / 2 - 0.36);
+    const f = (side, lead) => bb => { const s = bb - b0, a = sstep(0, 0.8, s) * (1 - sstep(dur - 0.8, dur, s)), p = DANCE.basico(bb + 64), q = DANCE.basico(bb + 64);
+      q.mx = side * near; q.yaw = side * 0.5; q.turn = -side * 0.3;
+      const inner = side > 0 ? 'hL' : 'hR', up = sstep(1, 1.5, s) * (1 - sstep(6.5, 7.2, s));
+      q[inner] = lerp3([0.18, -0.05, 0.3], [0.14, 0.6, 0.18], up);
+      if (!lead) { const sp = clamp((s - 1.6) / 4.4, 0, 1); q.yaw = side * 0.5 + side * TAU * 2 * ease(sp); q.turn = 0; q.py -= 0.04;
+        q[inner] = lerp3([0.18, -0.05, 0.3], [0.05, 0.62, 0.0], up); }
+      const dip = sstep(7, 7.6, s) * (1 - sstep(8.2, 8.9, s));                 // al final: el que guía se inclina y el otro se tira hacia atrás
+      if (lead) { q.lean += 0.25 * dip; q.py -= 0.15 * dip; } else { q.lean -= 0.45 * dip; q.py -= 0.1 * dip; q.nod -= 0.3 * dip; }
+      return mixPose(p, q, a); };
+    const leadA = Math.random() < 0.5;
+    timed(A, 'pareja', b0, dur, f(1, leadA), { mate: B2 }); timed(B2, 'pareja', b0, dur, f(-1, !leadA), { mate: A }); return true; }
+  return false;
+}
+function startTorre(b) {                                 // torre: uno se sube a los hombros del otro, saluda y se tira con un mortal
+  const order = dancers.filter(idle).sort((a, c) => a.slotX - c.slotX);
+  for (let k = 0; k < order.length - 1; k++) { let A = order[k], T = order[k + 1]; const gap = T.origin.x - A.origin.x; if (gap > 2.4 || gap < 0.9) continue;
+    if (Math.random() < 0.5) [A, T] = [T, A];
+    const side = Math.sign(A.origin.x - T.origin.x), tx = A.origin.x - side * 0.55, b1 = Math.ceil(b + Math.abs(tx - T.origin.x) / WALK_V * BPS) + 2, top = 1.36;
+    const tj = { k: 'torre', b0: b, b1, tx, ax: A.origin.x, side, top, dz: A.origin.z - T.origin.z, base: A }; T.job = tj;
+    T.setAct(bb => { const dzk = sstep(tj.b1 - 1, tj.b1, bb) * (1 - sstep(tj.b1 + 6.2, tj.b1 + 6.6, bb)), s = bb - tj.b1;
+      let p;
+      if (bb < tj.b1 - 0.8) { const dx = tj.tx - T.origin.x; p = Math.abs(dx) > 0.03 ? walkPose(bb, Math.sign(dx)) : DANCE.basico(bb + 64); }
+      else if (s < 0) { const c = sstep(-0.8, -0.2, s); p = base(); p.yaw = side * PI / 2; p.py = -0.25 * c; p.lean = 0.3 * c; p.hL = [0.15, -0.3, -0.25 * c]; p.hR = p.hL.slice(); }
+      else if (s < 0.8) { const u = s / 0.8, tk = Math.sin(PI * u); p = base(); p.yaw = side * PI / 2 * (1 - u); p.fL = [0.1, 0.45 * tk, 0.3 * tk]; p.fR = [0.1, 0.45 * tk, 0.3 * tk]; p.hL = [0.25, 0.45, 0.05]; p.hR = p.hL.slice(); }
+      else if (s < 5.2) { p = base(); const w = Math.sin((s - 0.8) * TAU * 0.9); p.hL = [0.3 + 0.08 * w, 0.48, 0.05]; p.hR = [0.3 - 0.08 * w, 0.48, 0.05]; p.roll = 0.06 * w; p.nod = -0.15; p.fL = [0.09, 0, 0.0]; p.fR = [0.09, 0, 0.0]; p.py = 0.02 * onBeat(bb); }
+      else { const q = clamp((s - 5.2) / BPS / 0.8, 0, 1), tk = Math.sin(PI * q); p = base(); p.yaw = -side * PI / 2; p.flip = -TAU * ease(q); p.py = -0.15 * tk;
+        p.fL = [0.1, 0.55 * tk, 0.35 * tk]; p.fR = p.fL.slice(); p.hL = [0.12, lerp(0.4, -0.38, tk), 0.3 * tk]; p.hR = p.hL.slice(); }
+      p.mz = (p.mz || 0) + tj.dz * dzk; return p; }, true);
+    timed(A, 'torreBase', b, (b1 - b) + 7, bb => { const s = bb - b1, p = DANCE.basico(bb + 64), q = base();
+      const c = sstep(-1, -0.4, s) * (1 - sstep(0.5, 0.9, s)), hold = sstep(0.6, 1, s) * (1 - sstep(5.1, 5.5, s)), clap = sstep(6, 6.3, s) * (1 - sstep(6.6, 7, s));
+      q.yaw = -side * PI / 2 * (1 - sstep(0.4, 0.9, s)); q.py = -0.38 * c - 0.05 * hold * onBeat(bb); q.lean = 0.3 * c; q.fL = [0.17, 0, 0.06]; q.fR = [0.17, 0, -0.04];
+      q.hL = lerp3([-0.02, -0.5, 0.36], [0.0, 0.42, 0.0], hold); q.hR = q.hL.slice(); q.nod = -0.2 * hold;
+      const cl = onBeat(bb * 2) ** 3, ch = lerp3([0.16, 0.1, 0.3], [-SHW + 0.03, 0.12, 0.32], cl);
+      const o = mixPose(p, q, Math.max(c, hold, clap)); if (clap > 0) { o.hL = lerp3(o.hL, ch, clap); o.hR = lerp3(o.hR, ch, clap); } return o; }, { mate: T });
+    return true; }
+  return false;
+}
 function cheer(g) {                                      // cae un regalo grande: los que están cerca saltan y aplauden
   for (const d of dancers) if (idle(d) && Math.abs(d.origin.x - g.p.x) < 2.6 && Math.random() < 0.8) { const b0 = Math.ceil(lastOB + 0.2) + 0.0;
     timed(d, 'festejo', b0, 2, bb => bb < b0 ? DANCE.basico(bb + 64) : DANCE.salto(bb - b0 + 64), {}); }
@@ -1200,23 +1262,27 @@ function director(b) {
     const n = 1 + Math.floor(Math.random() * 2.4); for (let k = 0; k < n; k++) { const tgt = vis.length && Math.random() < 0.6 ? vis[Math.floor(Math.random() * vis.length)] : null;
       spawnGift(tgt ? tgt.origin.x + (Math.random() - 0.5) * 0.1 : lerp(bounds.L + 0.4, bounds.R - 0.4, Math.random()), tgt ? tgt.origin.z : (Math.random() - 0.5) * 0.8); } }
   // eventos: trepar + mortal + paracaídas, choque de manos, alguien se va y entra otro
-  if (b > nextEvent) { nextEvent = b + (5 + Math.random() * 4) * clamp(5 / dancers.length, 0.5, 1);   // con más muñecos, más cosas a la vez
+  if (b > nextEvent && Q.get('eventos') !== '0') { nextEvent = b + (5 + Math.random() * 4) * clamp(5 / dancers.length, 0.5, 1);   // con más muñecos, más cosas a la vez
    for (let rep = 0; rep < (dancers.length >= 6 ? 2 : 1); rep++) { const r = Math.random(), vis = dancers.filter(idle);
-    if (r < 0.17) { if (!startClimb(b) && vis.length) startRueda(vis[Math.floor(Math.random() * vis.length)], b); }
-    else if (r < 0.28) { const order = dancers.filter(idle).sort((a, c) => a.slotX - c.slotX);
+    if (r < 0.13) { if (!startClimb(b) && vis.length) startRueda(vis[Math.floor(Math.random() * vis.length)], b); }
+    else if (r < 0.2) { const order = dancers.filter(idle).sort((a, c) => a.slotX - c.slotX);
       for (let k = 0; k < order.length - 1; k++) { const A = order[k], B2 = order[k + 1]; if (B2.slotX - A.slotX < 2.2) { const b0 = Math.ceil(b), gap = B2.slotX - A.slotX;
         A.job = { k: 'chocar', b0, mate: B2 }; B2.job = { k: 'chocar', b0, mate: A };
         const hf = (side, hand) => bb => { const s = clamp((bb - b0) / 2, 0, 1), a = sstep(0, 0.35, s) * (1 - sstep(0.75, 1, s)), hs = sstep(0.2, 0.45, s) * (1 - sstep(0.7, 0.9, s));
           const p = DANCE.basico(bb + 64); p.mx = side * a * (gap / 2 - 0.42); p.yaw = side * 0.95 * a; p.turn = 0;
           p[hand] = lerp3(p[hand], [0.06, 0.34, 0.4], hs); return p; };
         A.setAct(hf(1, 'hR')); B2.setAct(hf(-1, 'hL')); break; } } }
-    else if (r < 0.37) startDuel(b);
-    else if (r < 0.45) { if (vis.length) startWave(vis[Math.floor(Math.random() * vis.length)], b); }
-    else if (r < 0.55) { if (!startGiftPlay(b) && vis.length) startWave(vis[Math.floor(Math.random() * vis.length)], b); }
-    else if (r < 0.66) { const v2 = dancers.filter(idle); if (v2.length) startRueda(v2[Math.floor(Math.random() * v2.length)], b); }
-    else if (r < 0.77) { if (!startToss(b)) startClimb(b); }
-    else if (r < 0.84) { if (!startOla(b)) startDuel(b); }
-    else if (r < 0.92) { if (!startConga(b)) startDuel(b); }
+    else if (r < 0.26) startDuel(b);
+    else if (r < 0.3) { if (vis.length) startWave(vis[Math.floor(Math.random() * vis.length)], b); }
+    else if (r < 0.37) { if (!startGiftPlay(b) && vis.length) startWave(vis[Math.floor(Math.random() * vis.length)], b); }
+    else if (r < 0.44) { const v2 = dancers.filter(idle); if (v2.length) startRueda(v2[Math.floor(Math.random() * v2.length)], b); }
+    else if (r < 0.52) { if (!startToss(b)) startClimb(b); }
+    else if (r < 0.57) { if (!startOla(b)) startDuel(b); }
+    else if (r < 0.63) { if (!startConga(b)) startDuel(b); }
+    else if (r < 0.71) { if (!startTorre(b)) startPareja(b); }
+    else if (r < 0.79) { if (!startPareja(b)) startDuel(b); }
+    else if (r < 0.87) { const v2 = dancers.filter(idle); if (v2.length) startMoonwalk(v2[Math.floor(Math.random() * v2.length)], b); }
+    else if (r < 0.93) { if (!startDomino(b)) startPareja(b); }
     else { const vis2 = dancers.filter(idle); if (vis2.length) startWave(vis2[Math.floor(Math.random() * vis2.length)], b); } }
   }
   // acomodar: muchos regalos en el piso → los recogen y se los llevan / los lanzan fuera
@@ -1265,6 +1331,12 @@ function director(b) {
         for (let k = 0; k < (hero ? 5 : 2); k++) spark(d.origin.clone().add(V((Math.random() - 0.5) * 0.9, 0.05, 0.1)), hero ? 0xffe27a : 0xffffff);
         if (hero) timed(d, 'heroe', b0, 3.2, bb => heroPose(bb - b0)); else timed(d, 'tada', b0, 2.5, landPose(b0)); }
     } else if (j.k === 'par') { if (d === j.pair.L) updatePair(j.pair, b, dt);
+    } else if (j.k === 'torre') { const s = b - j.b1;
+      if (s < 0) { const dx = j.tx - d.origin.x, st = WALK_V * dt; d.origin.x = Math.abs(dx) <= st ? j.tx : d.origin.x + Math.sign(dx) * st; }
+      else if (s < 0.8) { const u = s / 0.8; d.origin.x = lerp(j.tx, j.ax, ease(u)); d.origin.y = j.top * u + 1.0 * Math.sin(PI * u); }
+      else if (s < 5.2) { d.origin.x = j.ax; d.origin.y = j.top; if (!j.on) { j.on = true; d.bump(0.5); j.base.bump(0.7); } }
+      else { if (!j.off) { j.off = true; j.vy = 4.2; j.vx = -j.side * 1.3; } j.vy -= 9.8 * dt; d.origin.x += j.vx * dt; d.origin.y += j.vy * dt;
+        if (d.origin.y <= 0 && j.vy < 0) { d.origin.y = 0; d.bump(1.1); const b0 = b; timed(d, 'tada', b0, 2.5, landPose(b0)); } }
     } else if (j.k === 'conga') { if (b < j.b1) { const dx = j.xg - d.origin.x, st = WALK_V * dt; d.origin.x = Math.abs(dx) <= st ? j.xg : d.origin.x + Math.sign(dx) * st; }
       else { const s2 = b - j.b1; d.origin.x = j.xg + j.amp * Math.sin(TAU * s2 / j.LEN); if (s2 >= j.LEN) { d.origin.x = j.xg; startWalk(d, b, d.slotX, 'volver'); } }
     } else if (j.k === 'volar') { if (b < j.b1) { const dx = j.tx - d.origin.x, st = WALK_V * dt; d.origin.x = Math.abs(dx) <= st ? j.tx : d.origin.x + Math.sign(dx) * st; }
@@ -1273,6 +1345,7 @@ function director(b) {
         if (d.origin.y <= 0 && j.vy < 0) { d.origin.y = 0; d.bump(1.1); const b0 = b; timed(d, 'tada', b0, 2.5, landPose(b0)); } }
     } else if (j.timed) {
       if (j.wheelGo) d.origin.x = j.x0 + j.dir * j.dist * clamp((b - j.b0 - 0.6) / (j.n * j.per), 0, 1);
+      if (j.slide) d.origin.x = j.x0 + j.slide * clamp((b - j.b0 - 0.5) / j.sdur, 0, 1);
       if (j.k === 'trofeo') { const g = j.g, s = b - j.b0;
         if (!g.held && s >= 0.6 && s < 5.6) { g.held = d; g.v.set(0, 0, 0); }
         g.big = s > 1.2 && s < 5.1;
@@ -1703,7 +1776,7 @@ loadPista();
 setTimeout(() => { getBounds(); for (const p of people.values()) if (!p.d) bindDancer(p); }, 300);
 if (Q.get('demo') === '1') setInterval(demoTick, num('demoms', 1300)); else if (Q.get('test') !== '1' || Q.get('ws') === '1') connect();
 
-window.__s3d = { dancers, DANCE, ORDER, render, renderer, scene, gifts, people, handle, getBounds, anim: { startClimb, startRueda, startOla, startConga, startToss, curB: () => curB }, setDance: d => { fixed = d; choreo.dirty = true; } };
+window.__s3d = { dancers, DANCE, ORDER, render, renderer, scene, gifts, people, handle, getBounds, anim: { startClimb, startRueda, startOla, startConga, startToss, startMoonwalk, startDomino, startPareja, startTorre, curB: () => curB }, setDance: d => { fixed = d; choreo.dirty = true; } };
 </script>
 </body>
 </html>

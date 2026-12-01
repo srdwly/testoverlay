@@ -1100,7 +1100,7 @@ function startRueda(d, b) {                              // rueda de carro hacia
   const dir = d.slotX > 0 ? -1 : 1, n = Math.random() < 0.5 ? 1 : 2, per = 1.5, b0 = Math.ceil(b), x0 = d.origin.x, dist = 1.85 * n, D = 0.6 + n * per;
   timed(d, 'rueda', b0, D + 2.2, bb => { const s = bb - b0, q = clamp((s - 0.6) / (n * per), 0, 1), p = base();
     const k = sstep(0, 0.6, s) * (1 - sstep(D + 1.4, D + 2.2, s)), x = 1 - sstep(D, D + 0.5, s), spin = sstep(0.45, 0.65, s) * x;
-    p.mz = 0.45 * k; p.wheel = q < 1 ? dir * TAU * n * q : 0; p.py = 0.1 * spin - 0.12 * sstep(0.2, 0.55, s) * (1 - sstep(0.5, 0.65, s));
+    p.mz = 0.45 * k; p.wheel = q < 1 ? -dir * TAU * n * q : 0; p.py = 0.1 * spin - 0.12 * sstep(0.2, 0.55, s) * (1 - sstep(0.5, 0.65, s));
     const arms = [0.26, 0.46, 0.02], legs = [0.34, 0.22, 0]; p.hL = lerp3(p.hL, arms, k); p.hR = lerp3(p.hR, arms, k);
     p.fL = lerp3(p.fL, legs, spin); p.fR = lerp3(p.fR, legs, spin); p.nod = -0.1 * k; p.turn = 0;
     return mixPose(DANCE.basico(bb + 64), p, k); }, { dir, x0, dist, n, per, wheelGo: true });
@@ -1195,7 +1195,7 @@ function startDomino(b) {                                // dominó: 4 o más ve
   const dir = Math.random() < 0.5 ? 1 : -1, list = dir > 0 ? grp : grp.slice().reverse(), b0 = Math.ceil(b), dl = 0.45, upAt = b0 + list.length * dl + 2.2;
   list.forEach((d, i) => { const t0 = b0 + i * dl;
     timed(d, 'domino', b0, upAt - b0 + 2.4, bb => { const fall = ease(clamp((bb - t0) / 0.7, 0, 1)) * (1 - sstep(upAt, upAt + 1.0, bb)), hop = sstep(upAt + 0.7, upAt + 1.0, bb) * (1 - sstep(upAt + 1.2, upAt + 1.7, bb));
-      const p = DANCE.basico(bb + 64), q = base(); q.wheel = dir * PI / 2 * fall; q.py = -(STAND - 0.13) * fall + 0.25 * hop; q.nod = 0.1 * fall;
+      const p = DANCE.basico(bb + 64), q = base(); q.wheel = -dir * PI / 2 * fall; q.py = -(STAND - 0.13) * fall + 0.25 * hop; q.nod = 0.1 * fall;
       q.hL = [0.02, -0.56, 0.02]; q.hR = [0.02, -0.56, 0.02]; q.fL = [0.06, 0, 0]; q.fR = [0.06, 0, 0];
       const wob = i === 0 ? sstep(t0 - 0.6, t0, bb) * (1 - sstep(t0, t0 + 0.3, bb)) : 0; q.lean = -0.1 * wob;
       if (hop > 0) { q.hL = lerp3(q.hL, [0.3, 0.5, 0.05], hop); q.hR = lerp3(q.hR, [0.3, 0.5, 0.05], hop); }

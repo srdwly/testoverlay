@@ -11,7 +11,7 @@
 
    MISMAS REGLAS que la pista actual:
      · Regalo = entras a bailar (el que regala SIEMPRE entra; si está lleno sale el que tiene menos energía).
-     · ❤️ Quiéreme = bailarín fijo 15 min (?fijo=) sin cansarse. Taps = energía. Emojis en el chat = pasos especiales.
+     · ❤️ Quiéreme = bailarín fijo 24 h desde su último Quiéreme (ventana móvil, ?fijo= en minutos), siempre presente y sin cansarse. Taps = energía. Emojis en el chat = pasos especiales.
      · Niveles por monedas del DÍA (corte a medianoche): 10 bandana · 50 lentes · 200 sombrero · 1000 capa ·
        2500 cadena con púa · 5000 fuego · 10000 aura · 20000 dorado · 50000 leyenda.
      · PERMANENTE por monedas de siempre: bandana 100 · lentes 500 · sombrero 2000 · capa = top 3 histórico (5000+).
@@ -1485,7 +1485,7 @@ const CFG = {
   wsUrl: 'ws://localhost:21213/',
   owners: ['rodrigovelizguitar'],
   guests: Q.get('invitados') !== '0',
-  fixedMin: num('fijo', 15),
+  fixedMin: num('fijo', 1440),                                   // Quiéreme: 24 h desde el último (ventana móvil, sin reinicio diario)
   energyMax: 7200, secPerCoin: 8, guestCap: num('tanque', 30), giftCapMin: 60,
   tapPct: num('tap', 0.2), tapGap: 0.6, coinPct: 0.25,
   vipCoins: num('vip', 1000),
@@ -1511,7 +1511,14 @@ let DAY = { day: dayKey(Date.now()), act: 0, coins: {}, v: 2 };
 try { const s = JSON.parse(localStorage.getItem(DKEY) || 'null'); if (s && s.coins && !TESTING) { if (s.v === 2) DAY = s; else if (s.day === dayKey(Date.now())) DAY = Object.assign(s, { v: 2 }); } } catch (e) {}
 function rollDay() { const t = Date.now(); if (!(DAY.act && t - DAY.act <= DAY_GAP_MIN * 60e3) && DAY.day !== dayKey(t)) DAY = { day: dayKey(t), act: 0, coins: {}, v: 2 }; DAY.act = t; }
 function saveDay() { if (TESTING) return; try { localStorage.setItem(DKEY, JSON.stringify(DAY)); } catch (e) {} }
-const isFan = uid => (FANS[uid] || 0) > Date.now();
+/* QUIÉREME 24 H (2026-12-05): cada Quiéreme se guarda con su hora y nombre; cuenta durante las últimas 24 h (ventana móvil,
+   NO se borra con el cambio de día). Cada 1 minuto se revisa que todos ellos estén en la pista. Clave propia: baile3d_quiereme_v1. */
+const QKEY = 'baile3d_quiereme_v1', QWIN = CFG.fixedMin * 60000;
+let QUIE = {}; try { if (!TESTING) QUIE = JSON.parse(localStorage.getItem(QKEY) || '{}') || {}; } catch (e) {}
+for (const k in FANS) if (!QUIE[k] && FANS[k] > Date.now()) QUIE[k] = { t: FANS[k] - 15 * 60000, name: '' };   // los que ya estaban guardados de antes
+function saveQuie() { const n = Date.now(); for (const k in QUIE) if (!(n - QUIE[k].t < QWIN)) delete QUIE[k];
+  if (!TESTING) try { localStorage.setItem(QKEY, JSON.stringify(QUIE)); } catch (e) {} }
+const isFan = uid => (FANS[uid] || 0) > Date.now() || (!!QUIE[uid] && Date.now() - QUIE[uid].t < QWIN);
 const isVip = uid => (DAY.coins[uid] || 0) >= CFG.vipCoins;
 const isFanGift = (name, id) => CFG.fanGift ? String(name || '').toLowerCase() === CFG.fanGift.toLowerCase() : (/heart\s*me|qui[eé]reme/i.test(name || '') || +id === CFG.fanGiftId);
 const isFest = (name, id) => /\bfest\b/i.test(name || '') || CFG.fest.includes(String(name || '').toLowerCase()) || CFG.fest.includes(String(id));
@@ -1659,7 +1666,7 @@ function brainUpdate(dt, b) {
   if (!fiesta && fixed === null && lastChoreo && tn - lastChoreo > 2) { lastChoreo = tn; choreo.dirty = true; } if (!lastChoreo) lastChoreo = tn;
   for (const p of [...people.values()]) {
     if (p.leaving) continue;
-    if (!p.guest && !isFan(p.uid)) { p.guest = true; }                                         // se acabaron sus 15 min de fijo
+    if (!p.guest && !isFan(p.uid)) { p.guest = true; }                                         // se acabaron sus 24 h de Quiéreme
     p.forever = isFan(p.uid) || isVip(p.uid);
     if (p.forever) p.energy = Math.max(p.energy, capOf(p));
     else if (!fiesta) p.energy = Math.max(0, p.energy - dt);
@@ -1678,7 +1685,7 @@ const _timedEnd = d => { const j = d.job; if (j && j.then === 'salir') { const B
 /* ── eventos de TikFinity ── */
 function onGiftCoins(uid, name, pic, coins, giftName, giftId) {
   const fanGift = isFanGift(giftName, giftId);
-  if (fanGift) { FANS[uid] = Date.now() + CFG.fixedMin * 60000; saveFans(); }
+  if (fanGift) { FANS[uid] = Date.now() + CFG.fixedMin * 60000; saveFans(); QUIE[uid] = { t: Date.now(), name: name || uid, pic: pic || '' }; saveQuie(); }
   rollDay(); DAY.coins[uid] = (DAY.coins[uid] || 0) + coins; (DAY.names = DAY.names || {})[uid] = name; saveDay(); addPerm(uid, name, coins);
   const p = getOrSpawn(uid, name, pic, 3); if (!p) return null;
   const wasGuest = p.guest; p.coins = DAY.coins[uid];
@@ -1764,6 +1771,11 @@ setInterval(() => { const t = Date.now(); for (const [k, v] of combos) if (t - v
 setInterval(() => { const t = Date.now(); if (!(DAY.act && t - DAY.act <= DAY_GAP_MIN * 60e3) && DAY.day !== dayKey(t)) return;
   for (const uid in DAY.coins) { if (!isVip(uid)) continue; const p = people.get(uid); if (p && !p.leaving) continue;
     const np = getOrSpawn(uid, (DAY.names && DAY.names[uid]) || uid, '', 3); if (np) addEnergy(np, capOf(np)); } }, 4000);
+// los de Quiéreme (últimas 24 h) SIEMPRE en la pista: se revisa cada 1 minuto (y al abrir)
+function checkQuie() { saveQuie();
+  for (const uid in QUIE) { if (!isFan(uid)) continue; const p = people.get(uid); if (p && !p.leaving && p.d) continue;
+    const q = QUIE[uid], np = getOrSpawn(uid, q.name || (DAY.names && DAY.names[uid]) || uid, q.pic || '', 2); if (np) { np.guest = false; addEnergy(np, capOf(np)); } } }
+setTimeout(checkQuie, 3000); setInterval(checkQuie, 60000);
 // si OBS recarga la fuente, la pista sigue (3 min)
 function savePista() { if (TESTING) return; try { localStorage.setItem(SKEY, JSON.stringify({ at: Date.now(), bpm: BPM,
   d: onFloor().map(p => ({ uid: p.uid, name: p.name, guest: p.guest, coins: p.coins, energy: p.energy, cap: p.cap })) })); } catch (e) {} }
@@ -1802,7 +1814,7 @@ loadPista();
 setTimeout(() => { getBounds(); for (const p of people.values()) if (!p.d) bindDancer(p); }, 300);
 if (Q.get('demo') === '1') setInterval(demoTick, num('demoms', 1300)); else if (Q.get('test') !== '1' || Q.get('ws') === '1') connect();
 
-window.__s3d = { dancers, DANCE, ORDER, render, renderer, scene, gifts, people, handle, getBounds, anim: { startClimb, startRueda, startOla, startConga, startToss, startMoonwalk, startDomino, startPareja, startTorre, curB: () => curB }, setDance: d => { fixed = d; choreo.dirty = true; } };
+window.__s3d = { dancers, DANCE, ORDER, render, renderer, scene, gifts, people, handle, getBounds, quie: QUIE, checkQuie, anim: { startClimb, startRueda, startOla, startConga, startToss, startMoonwalk, startDomino, startPareja, startTorre, curB: () => curB }, setDance: d => { fixed = d; choreo.dirty = true; } };
 </script>
 </body>
 </html>

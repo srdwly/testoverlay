@@ -1754,7 +1754,8 @@ function onChat(d) {
   }
   onEmoji(uid, d.nickname || uid, d.profilePictureUrl || '', txt);
 }
-function handle(ev, d) { if (ev === 'gift') onGift(d); else if (ev === 'like') onLike(d); else if (ev === 'chat') onChat(d); }
+function handle(ev, d) { markSeen(ev, d);
+  if (ev === 'gift') onGift(d); else if (ev === 'like') onLike(d); else if (ev === 'chat') onChat(d); else if (ev === 'member') onMember(d); }
 let ws = null, reTimer = null;
 function connect() {
   try { ws = new WebSocket(CFG.wsUrl); } catch (e) { return retry(); }
@@ -1772,9 +1773,24 @@ setInterval(() => { const t = Date.now(); if (!(DAY.act && t - DAY.act <= DAY_GA
   for (const uid in DAY.coins) { if (!isVip(uid)) continue; const p = people.get(uid); if (p && !p.leaving) continue;
     const np = getOrSpawn(uid, (DAY.names && DAY.names[uid]) || uid, '', 3); if (np) addEnergy(np, capOf(np)); } }, 4000);
 // los de Quiéreme (últimas 24 h) SIEMPRE en la pista: se revisa cada 1 minuto (y al abrir)
-function checkQuie() { saveQuie();
-  for (const uid in QUIE) { if (!isFan(uid)) continue; const p = people.get(uid); if (p && !p.leaving && p.d) continue;
-    const q = QUIE[uid], np = getOrSpawn(uid, q.name || (DAY.names && DAY.names[uid]) || uid, q.pic || '', 2); if (np) { np.guest = false; addEnergy(np, capOf(np)); } } }
+/* PRESENCIA (2026-12-08): los de Quiéreme solo están en pantalla mientras están en el live. TikTok avisa cuando alguien ENTRA
+   (evento member) pero NO cuando se va: se da por ido si no hay ninguna señal suya (entrar, chat, taps, regalo, compartir, seguir,
+   lista de top espectadores) en los últimos ?presente= minutos (10 por defecto). Al irse sale caminando; al volver entra solo. */
+const SEENKEY = 'baile3d_presentes_v1', PRES_MS = num('presente', 10) * 60000;
+let SEEN = {}; try { if (!TESTING) SEEN = JSON.parse(localStorage.getItem(SEENKEY) || '{}') || {}; } catch (e) {}
+const isHere = uid => Date.now() - (SEEN[uid] || 0) < PRES_MS;
+function markSeen(ev, d) { const t = Date.now(), uid = (d.uniqueId || d.userId || '').toString().toLowerCase();
+  if (uid) SEEN[uid] = t;
+  if (ev === 'roomUser') for (const v of d.topViewers || []) { const u = v && (v.user || v); const id = u && (u.uniqueId || u.userId); if (id) SEEN[String(id).toLowerCase()] = t; } }
+function saveSeen() { const n = Date.now(); for (const k in SEEN) if (n - SEEN[k] > 864e5) delete SEEN[k]; if (!TESTING) try { localStorage.setItem(SEENKEY, JSON.stringify(SEEN)); } catch (e) {} }
+function fanIn(uid, name, pic) { const p = people.get(uid); if (p && !p.leaving && p.d) return p;
+  const q = QUIE[uid] || {}, np = getOrSpawn(uid, name || q.name || (DAY.names && DAY.names[uid]) || uid, pic || q.pic || '', 2);
+  if (np) { np.guest = false; addEnergy(np, capOf(np)); } return np; }
+function onMember(d) { const uid = (d.uniqueId || d.userId || '').toString().toLowerCase(); if (uid && isFan(uid)) fanIn(uid, d.nickname, d.profilePictureUrl); }   // volvió al live: entra
+function checkQuie() { saveQuie(); saveSeen();
+  for (const uid in QUIE) { if (!isFan(uid)) continue; const p = people.get(uid);
+    if (isHere(uid)) fanIn(uid);
+    else if (p && !p.leaving && !isVip(uid)) leave(p); } }                  // ya no está en el live: se despide y sale caminando
 setTimeout(checkQuie, 3000); setInterval(checkQuie, 60000);
 // si OBS recarga la fuente, la pista sigue (3 min)
 function savePista() { if (TESTING) return; try { localStorage.setItem(SKEY, JSON.stringify({ at: Date.now(), bpm: BPM,
@@ -1814,7 +1830,7 @@ loadPista();
 setTimeout(() => { getBounds(); for (const p of people.values()) if (!p.d) bindDancer(p); }, 300);
 if (Q.get('demo') === '1') setInterval(demoTick, num('demoms', 1300)); else if (Q.get('test') !== '1' || Q.get('ws') === '1') connect();
 
-window.__s3d = { dancers, DANCE, ORDER, render, renderer, scene, gifts, people, handle, getBounds, quie: QUIE, checkQuie, anim: { startClimb, startRueda, startOla, startConga, startToss, startMoonwalk, startDomino, startPareja, startTorre, curB: () => curB }, setDance: d => { fixed = d; choreo.dirty = true; } };
+window.__s3d = { dancers, DANCE, ORDER, render, renderer, scene, gifts, people, handle, getBounds, quie: QUIE, seen: SEEN, checkQuie, anim: { startClimb, startRueda, startOla, startConga, startToss, startMoonwalk, startDomino, startPareja, startTorre, curB: () => curB }, setDance: d => { fixed = d; choreo.dirty = true; } };
 </script>
 </body>
 </html>

@@ -28,6 +28,9 @@
      ?demo=1  simula regalos y taps (no toca tu ranking real)
      ?nuevo=90  minutos sin actividad para empezar live nuevo
      ?taps=5   cuántos puestos de taps mostrar (por defecto 10)
+     ?alternar=15  monedas y taps se turnan en el mismo lugar cada 15 s (es lo normal en el lienzo completo)
+     ?alternar=0   los dos a la vez, uno debajo del otro (como antes)
+     ?top=14       puestos visibles al alternar  ·  ?titulo=1 con título chico arriba
      ?monedas=live  top de monedas solo de este live (vuelve a mostrar el bloque TOP DEL DÍA)
      ?estilo=panel  cuadros rojos en vez de la lista estilo TikFinity
      ?estilo=pua    lista con la marca del canal (púas oro/plata/cobre, borde negro)
@@ -49,6 +52,9 @@ const CFG = {
   coinsDaily: true,                          // top 3 de monedas = acumulado del DÍA (todos los lives). false = solo este live
   showDayBlock: false,                       // bloque "TOP DEL DÍA" aparte (oculto: con coinsDaily repetiría el #1). ?ver=dia lo muestra igual
   tapsTop: 15,
+  alternar: 15,                              // monedas y taps en el MISMO lugar, turnándose cada 15 s (slide). 0 = los dos a la vez como antes
+  alternarTop: 14,                           // al alternar: cuántos puestos muestra cada uno (top 14)
+  alternarTitulo: false,                     // al alternar: título chico arriba ("TOP MONEDAS · HOY" / "TOP TAPS"). ?titulo=1 lo muestra
   size: 0.765,                               // tamaño de los rankings (0.9 × 0.85: 10% y luego 15% más chico)
   shiftX: 15,                                // mover todo N px a la derecha (en el lienzo 1080×1920)
   comboTimeoutSec: 20,                       // si un combo no avisa que terminó, se guarda igual a los 20 s
@@ -226,6 +232,12 @@ const CFG = {
     max-width: 162px; white-space: normal; overflow-wrap: anywhere; line-height: 1.1;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis;
   }
+
+  /* ── Alternar monedas ↔ taps en el mismo lugar ── */
+  .alt-title { display: none; }
+  body.alt .alt-title { display: table; margin: 0 0 30px; font-size: 20px; padding: 2px 12px; }
+  body.alt.no-title .alt-title, body.alt:not(.lista) .alt-title { display: none; }
+  body.alt .panel.alt-off { visibility: hidden; }
 </style>
 </head>
 <body>
@@ -237,11 +249,13 @@ const CFG = {
   </div>
   <div class="panel" id="p-monedas" data-k="monedas">
     <div class="head"><span class="ico">🪙</span>TOP MONEDAS<span class="sub">ESTE LIVE</span></div>
+    <div class="tag alt-title">🪙 TOP MONEDAS · HOY</div>
     <div class="body"></div>
     <div class="tools"><button data-act="live">Nuevo live</button><button data-act="dia">Borrar día</button></div>
   </div>
   <div class="panel" id="p-taps" data-k="taps">
     <div class="head"><span class="ico">👆</span>TOP TAPS<span class="sub">ESTE LIVE</span></div>
+    <div class="tag alt-title">❤ TOP TAPS · ESTE LIVE</div>
     <div class="body"></div>
     <div class="tools"><button data-act="live">Nuevo live</button></div>
   </div>
@@ -260,10 +274,21 @@ if (DEMO) CFG.owners.push('demo_host');
 const OWNERS = CFG.owners.map(o => o.toLowerCase().replace(/^@/, ''));
 const VER = (Q.get('ver') || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
 const SINGLE = VER.length > 0;
+/* Alternar: en el lienzo completo es lo normal; con ?ver= solo si lo pides (?ver=monedas,taps&alternar=15) */
+if (Q.has('alternar')) CFG.alternar = Math.max(0, +Q.get('alternar') || 0);
+else if (SINGLE) CFG.alternar = 0;
+const ALT = CFG.alternar > 0;
+if (ALT) {
+  const top = Math.max(1, Math.min(20, +Q.get('top') || CFG.alternarTop));
+  CFG.coinsTop = top; if (!Q.get('taps')) CFG.tapsTop = top;
+  if (Q.has('titulo')) CFG.alternarTitulo = Q.get('titulo') !== '0';
+}
 const ESTILO = (Q.get('estilo') || CFG.estilo).toLowerCase();
 const LISTA = ESTILO !== 'panel';
 const PUA = ESTILO === 'pua';
 if (LISTA) document.body.classList.add('lista');
+if (ALT) document.body.classList.add('alt');
+if (ALT && !CFG.alternarTitulo) document.body.classList.add('no-title');
 if (PUA) document.body.classList.add('pua');
 const KEY = 'rv_ranking_v1' + (DEMO ? '_demo' : '');
 const POS_KEY = 'rv_ranking_pos_v1' + (PUA ? '_pua' : LISTA ? '_lista' : '');
@@ -475,6 +500,11 @@ function layout() {
     PANELS.forEach(k => $('#p-' + k).classList.toggle('hidden', !order.includes(k)));
     order.forEach(k => stage.appendChild($('#p-' + k)));          // orden de la URL
     const pw = LISTA ? 520 : 420;
+    if (ALT) {                                                     // ?ver=monedas,taps&alternar → los dos en el mismo lugar
+      const mt = order.filter(o => o === 'monedas' || o === 'taps');
+      if (mt.length === 2) { const a = $('#p-' + mt[0]), b = $('#p-' + mt[1]);
+        b.style.cssText += `;position:absolute!important;left:5px!important;top:${a.offsetTop}px!important;width:${pw}px`; }
+    }
     stage.style.width = pw + 'px';
     const s = innerWidth / (pw + 20) * CFG.size;
     stage.style.transform = `scale(${s})`;
@@ -488,14 +518,15 @@ function layout() {
     const y0 = Math.min(...vis.map(k => POS[k][1]));
     PANELS.forEach(k => {
       const p = $('#p-' + k);
+      const pk = ALT && k === 'taps' ? 'monedas' : k;               // al alternar, taps va en el mismo lugar que monedas
       p.style.transformOrigin = '0 0';
-      p.style.transform = CFG.size !== 1 ? `scale(${CFG.size})` : '';
-      p.style.left = (POS[k][0] + CFG.shiftX) + 'px';
-      p.style.top = Math.round(y0 + (POS[k][1] - y0) * CFG.size) + 'px';
+      p.style.transform = altTransform(k);
+      p.style.left = (POS[pk][0] + CFG.shiftX) + 'px';
+      p.style.top = Math.round(y0 + (POS[pk][1] - y0) * CFG.size) + 'px';
     });
     // Si el top de monedas crece (nombres en 2 líneas), el de taps baja para no taparse
     const pm = $('#p-monedas'), pt = $('#p-taps');
-    if (!pm.classList.contains('hidden') && !pt.classList.contains('hidden') && POS.taps[1] > POS.monedas[1]) {
+    if (!ALT && !pm.classList.contains('hidden') && !pt.classList.contains('hidden') && POS.taps[1] > POS.monedas[1]) {
       const bottom = parseFloat(pm.style.top) + pm.offsetHeight * CFG.size + 28;
       if (parseFloat(pt.style.top) < bottom) pt.style.top = Math.round(bottom) + 'px';
     }
@@ -504,13 +535,49 @@ function layout() {
 }
 addEventListener('resize', layout);
 
+/* ── Alternar monedas ↔ taps: el que está sale con slide a la izquierda y entra el otro desde la izquierda (de izquierda a derecha) ── */
+const ALT_DUR = 700;                                   // ms de cada slide
+const ALT_DX = 640;                                    // cuánto se desliza (px del lienzo)
+let altShow = 'monedas';                               // el que se ve ahora
+const altOff = { monedas: 0, taps: -ALT_DX };           // desplazamiento actual de cada uno (px)
+function altTransform(k) {
+  const sc = SINGLE ? 1 : CFG.size;
+  const dx = ALT && (k === 'monedas' || k === 'taps') ? altOff[k] : 0;
+  return (dx ? `translateX(${dx}px) ` : '') + (sc !== 1 ? `scale(${sc})` : '');
+}
+function altApply(k, dx, op, ms) {
+  const p = $('#p-' + k);
+  altOff[k] = dx;
+  p.style.transition = ms ? `transform ${ms}ms cubic-bezier(.55,0,.35,1), opacity ${ms}ms ease` : 'none';
+  p.style.transform = altTransform(k);
+  p.style.opacity = op;
+  p.classList.toggle('alt-off', op === 0 && !ms);
+}
+function altHasData(k) { return k === 'monedas' ? Object.keys(withPending(CFG.coinsDaily ? S.dayCoins : S.coins)).length > 0 : Object.keys(S.taps).length > 0; }
+function altSwap() {
+  const from = altShow, to = from === 'monedas' ? 'taps' : 'monedas';
+  if (!altHasData(to)) return;                         // si el otro está vacío, se queda el actual
+  altShow = to;
+  altApply(from, -ALT_DX, 0, ALT_DUR);                 // sale hacia la izquierda
+  altApply(to, -ALT_DX, 0, 0);                         // el otro espera a la izquierda…
+  $('#p-' + to).offsetWidth;
+  setTimeout(() => altApply(to, 0, 1, ALT_DUR), ALT_DUR * 0.45);   // …y entra deslizándose
+  setTimeout(() => { if (altShow !== from) altApply(from, -ALT_DX, 0, 0); }, ALT_DUR + 50);
+}
+function altStart() {
+  if (!ALT) return;
+  altApply('monedas', 0, 1, 0);
+  altApply('taps', -ALT_DX, 0, 0);
+  setInterval(altSwap, CFG.alternar * 1000);
+}
+
 /* Arrastrar paneles (OBS → Interactuar) en el lienzo completo */
 function enableDrag() {
   if (SINGLE) return;
   let drag = null;
   document.querySelectorAll('.panel').forEach(p => p.addEventListener('pointerdown', e => {
     if (e.target.closest('button')) return;
-    const s = innerWidth / 1080, k = p.dataset.k;
+    const s = innerWidth / 1080, k = ALT && p.dataset.k === 'taps' ? 'monedas' : p.dataset.k;
     drag = { p, k, sx: e.clientX, sy: e.clientY, x: POS[k][0], y: POS[k][1], s };
     p.setPointerCapture(e.pointerId);
   }));
@@ -655,7 +722,8 @@ function stopDemo() { clearInterval(demoTimer); demoTimer = null; }
 load();
 if (rollover()) saveNow();
 if (CFG.coinsDaily) $('#p-monedas .sub').textContent = 'HOY';
-layout(); enableDrag(); render();
+else $('#p-monedas .alt-title').textContent = '🪙 TOP MONEDAS · ESTE LIVE';
+layout(); enableDrag(); render(); altStart();
 heartbeat();
 setInterval(heartbeat, 1000);
 </script>

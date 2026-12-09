@@ -9,12 +9,13 @@
   Fuente de navegador en OBS: 1080 x 1920, fondo transparente. No tiene sonido.
 
   PARÁMETROS (todos opcionales):
-    estilo=a | b | c     a = tarjeta (por defecto), b = píldora compacta, c = púa
+    estilo=a | b | c     a = tarjeta, b = píldora compacta, c = púa (por defecto)
     pos=sd | si | id | ii  esquina: sd = superior derecha (por defecto), si = superior izquierda,
                            id = inferior derecha, ii = inferior izquierda
     x=40  y=260          separación del borde en px (sobre el lienzo de 1080 x 1920)
     escala=1             tamaño (0.8 = más chico, 1.2 = más grande)
     msgs=Texto 1|Texto 2|Texto 3   cambiar las frases que van rotando
+    img=URL              imagen del regalo Quiéreme (si no, la toma sola del primer Quiéreme que llega por TikFinity y la guarda)
     gracias=0            no mostrar "¡Gracias, nombre!" cuando llega un Quiéreme (por defecto sí, vía TikFinity)
     fan=Heart Me         nombre exacto del regalo si TikTok lo cambia (por defecto detecta Heart Me / Quiéreme)
     ver=1                vista de prueba: muestra los 3 estilos juntos sobre fondo oscuro (NO usar en el live)
@@ -70,6 +71,9 @@
   @keyframes flotar { 0%,100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-5px) rotate(4deg); } }
   .pick .barrido { animation: barrer 3.2s ease-in-out infinite; }
   @keyframes barrer { 0%, 55% { transform: translateX(-120px); } 100% { transform: translateX(140px); } }
+  .pick.real { filter: drop-shadow(0 6px 12px rgba(0,0,0,.6)) drop-shadow(0 0 14px rgba(255,80,120,.45)); }
+  .pick.real .flota, .pick.real .latido { width: 100%; height: 100%; transform-origin: 50% 55%; }
+  .pick.real img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .halo { position: absolute; border-radius: 50%; pointer-events: none;
     background: radial-gradient(circle, rgba(227,23,31,.55), rgba(227,23,31,0) 65%); animation: halo 1.6s ease-out infinite; }
   @keyframes halo { 0%, 40%, 100% { transform: scale(.85); opacity: .6; } 15% { transform: scale(1.2); opacity: 1; } }
@@ -153,18 +157,20 @@
   .estC .pickbg { position: absolute; inset: 0; overflow: visible; filter: drop-shadow(0 14px 24px rgba(0,0,0,.6)) drop-shadow(0 0 30px rgba(227,23,31,.35)); }
   .estC .pickbg .giro { animation: girarC 5s linear infinite; transform-origin: 150px 160px; }
   @keyframes girarC { to { transform: rotate(360deg); } }
-  .estC .pick { left: 105px; top: 30px; width: 90px; height: 99px; }
-  .estC .halo { left: 85px; top: 15px; width: 130px; height: 130px; }
+  .estC .pick { left: 95px; top: 34px; width: 110px; height: 121px; }
+  .estC .pick.real { left: 90px; top: 32px; width: 120px; height: 120px; }
+  .estC .halo { left: 70px; top: 14px; width: 160px; height: 160px; }
   .estC .ring { display: none; }
-  .estC .kicker { position: absolute; top: 140px; left: 0; right: 0; text-align: center; font-size: 13px; }
-  .estC .rot { position: absolute; top: 162px; left: 40px; right: 40px; height: 62px; }
-  .estC .rot .msg { text-align: center; font-size: 23px; }
+  .estC .kicker { position: absolute; top: 168px; left: 0; right: 0; text-align: center; font-size: 13px; }
+  .estC .rot { position: absolute; top: 190px; left: 58px; right: 58px; height: 64px; }
+  .estC .rot .msg { text-align: center; font-size: 24px; }
   .estC .chipw { position: absolute; top: 232px; left: 0; right: 0; text-align: center; }
   .estC .chip { font-size: 13px; padding: 3px 11px 3px 5px; } .estC .coin { width: 17px; height: 17px; } .estC .coin::after { inset: 4px; }
   .estC .barra { display: none; }
   .estC .lines, .estC .shine { display: none; }
-  .estC .thanks { padding-bottom: 70px; } .estC .thanks .t1 { font-size: 14px; margin-top: 60px; } .estC .thanks .t2 { font-size: 26px; max-width: 200px; margin: 4px 0; } .estC .thanks .t3 { font-size: 14px; }
-  .estC .thanks .pick { left: 115px; top: 34px; width: 70px; height: 77px; }
+  .estC .thanks { padding-bottom: 70px; } .estC .thanks .t1 { font-size: 14px; margin-top: 60px; } .estC .thanks .t2 { font-size: 26px; max-width: 200px; margin: 4px 0; } .estC .thanks .t3 { font-size: 13px; }
+  .estC .thanks .pick { left: 110px; top: 34px; width: 80px; height: 88px; }
+  .estC .thanks .pick.real { left: 105px; top: 30px; width: 90px; height: 90px; }
 
   /* vista de prueba */
   .ver .etq { position: absolute; color: rgba(255,255,255,.75); font-weight: 800; font-size: 26px; letter-spacing: .1em; }
@@ -198,7 +204,7 @@
 const Q = new URLSearchParams(location.search);
 const num = (k, d) => { const v = parseFloat(Q.get(k)); return isFinite(v) ? v : d; };
 const CFG = {
-  estilo: (Q.get('estilo') || 'a').toLowerCase(),
+  estilo: (Q.get('estilo') || 'c').toLowerCase(),
   pos: (Q.get('pos') || 'sd').toLowerCase(),
   x: num('x', 40), y: num('y', 260), escala: num('escala', 1),
   gracias: Q.get('gracias') !== '0',
@@ -207,7 +213,7 @@ const CFG = {
   ws: 'ws://localhost:21213/',
 };
 const MSGS = (Q.get('msgs') ? Q.get('msgs').split('|') : [
-  'Regálame un <b class="oro">Quiéreme</b>',
+  'Manda tu <b class="oro">Quiéreme</b>',
   'Únete a mi <b class="oro">club de fans</b>',
   'Gracias por <b class="oro">estar aquí</b>',
 ]).map(s => s.trim()).filter(Boolean);
@@ -217,6 +223,24 @@ let uid = 0;
 function pickSVG() {
   const n = ++uid, t = document.getElementById('pickTpl').innerHTML.replace(/__/g, '_' + n);
   const d = document.createElement('div'); d.innerHTML = t; return d.firstElementChild;
+}
+/* IMAGEN REAL DEL QUIÉREME: llega en cada evento de regalo de TikFinity (giftPictureUrl). La primera vez que alguien
+   manda un Quiéreme se guarda en este navegador y desde ahí el panel usa siempre esa imagen. También: ?img=URL.
+   Mientras no haya ninguna guardada se muestra la púa con corazón dibujada. */
+const IMG_KEY = 'quiereme-panel-img';
+let giftImg = Q.get('img') || (() => { try { return localStorage.getItem(IMG_KEY) || ''; } catch { return ''; } })();
+function icono() {
+  if (!giftImg) return pickSVG();
+  const d = document.createElement('div'); d.className = 'pick real';
+  d.innerHTML = '<div class="flota"><div class="latido"><img alt="" referrerpolicy="no-referrer"></div></div>';
+  const im = d.querySelector('img'); im.src = giftImg;
+  im.onerror = () => { if (d.isConnected) d.replaceWith(pickSVG()); };
+  return d;
+}
+function setGiftImg(url) {
+  if (!url || url === giftImg || Q.get('img')) return;
+  giftImg = url; try { localStorage.setItem(IMG_KEY, url); } catch {}
+  document.querySelectorAll('.pick').forEach(p => p.replaceWith(icono()));
 }
 function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 
@@ -246,13 +270,12 @@ function buildPanel(est) {
   }
   const C = el('div', 'content'), M = el('div', 'main');
   M.appendChild(el('div', 'halo')); M.appendChild(el('div', 'ring')); const r2 = el('div', 'ring r2'); M.appendChild(r2);
-  M.appendChild(pickSVG());
+  M.appendChild(icono());
   M.appendChild(el('div', 'kicker', SUB[est]));
   const rot = el('div', 'rot'); M.appendChild(rot);
-  const cw = el('div', 'chipw'); cw.appendChild(el('span', 'chip', '<span class="coin"></span>Quiéreme · 1 moneda')); M.appendChild(cw);
   const bar = el('div', 'barra'); bar.appendChild(el('i')); M.appendChild(bar);
   const T = el('div', 'thanks');
-  T.appendChild(pickSVG());
+  T.appendChild(icono());
   T.appendChild(el('div', 't1', '¡Gracias!'));
   const t2 = el('div', 't2', ''); T.appendChild(t2);
   T.appendChild(el('div', 't3', 'Bienvenid@ al club ❤'));
@@ -384,6 +407,7 @@ const isFan = (name, id) => CFG.fan ? String(name || '').toLowerCase() === CFG.f
 const seen = new Set();
 function onGift(d) {
   if (!isFan(d.giftName, d.giftId)) return;
+  setGiftImg(d.giftPictureUrl || d.gift?.giftPictureUrl || '');
   if (d.giftType === 1 && !d.repeatEnd) return;               // regalos en racha: solo al terminar
   const k = (d.uniqueId || '') + '|' + (d.msgId || d.groupId || Date.now());
   if (seen.has(k)) return; seen.add(k); if (seen.size > 500) seen.clear();

@@ -500,7 +500,7 @@ function avatar(u, extra = '') {
 }
 const MEDALS = ['🥇', '🥈', '🥉'];
 const PICK = n => `<svg viewBox="0 0 100 110" class="pick"><path d="M50 5C80 5 96 17 96 38C96 64 68 95 50 105C32 95 4 64 4 38C4 17 20 5 50 5Z"/></svg><b>${n}</b>`;
-const fanBadge = n => `<span class="fan-badge${n >= 10 ? ' alto' : ''}"><i>♥</i>Nv. ${n}</span>`;
+const fanBadge = n => `<span class="fan-badge"><i>♥</i>Nv. ${n}</span>`;
 function rowsHtml(list, unit) {
   if (LISTA) return list.map(([uid, u], i) =>
     `<div class="row r${i + 1}${flashes.has(uid) ? ' flash' : ''}" data-uid="${esc(uid)}">

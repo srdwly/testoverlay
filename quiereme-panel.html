@@ -68,9 +68,10 @@
 
   .kicker { position: absolute; top: 168px; left: 0; right: 0; text-align: center; font-weight: 800; font-size: 13px;
     letter-spacing: .22em; color: var(--oro); }
-  .rot { position: absolute; top: 178px; left: 58px; right: 58px; height: 64px; }
-  .msg { position: absolute; left: 0; right: 0; text-align: center; font-weight: 900; font-size: 24px; line-height: 1.08;
-    text-shadow: 0 2px 0 #000, 0 0 14px var(--glow); }
+  /* letras grandes: pueden salirse de la púa (se leen mejor en el celular) */
+  .rot { position: absolute; top: 160px; left: -50px; right: -50px; height: 110px; }
+  .msg { position: absolute; left: 0; right: 0; text-align: center; font-weight: 900; font-size: 46px; line-height: 1.02;
+    text-shadow: 0 0 0 #2a0008, 3px 0 0 #2a0008, -3px 0 0 #2a0008, 0 3px 0 #2a0008, 0 -3px 0 #2a0008, 2px 2px 0 #2a0008, -2px 2px 0 #2a0008, 2px -2px 0 #2a0008, -2px -2px 0 #2a0008, 0 5px 0 #000, 0 0 18px var(--glow); }
   .msg .w { display: inline-block; white-space: nowrap; }
   .msg .l { display: inline-block; opacity: 0; transform: translateY(80%) rotate(6deg); }
   .msg.in .l { animation: letraIn .5s cubic-bezier(.2,1.4,.4,1) forwards; }
@@ -81,13 +82,13 @@
   .oro { color: var(--oro); }
 
   /* agradecimiento */
-  .thanks { position: absolute; left: 0; right: 0; top: 160px; text-align: center; display: none; }
+  .thanks { position: absolute; left: -50px; right: -50px; top: 150px; text-align: center; display: none; }
   .agradece .thanks { display: block; }
   .agradece .kicker, .agradece .rot { display: none; }
-  .thanks .t1 { font-weight: 900; font-size: 15px; letter-spacing: .16em; color: var(--oro); }
-  .thanks .t2 { font-weight: 900; font-size: 27px; margin: 4px auto; max-width: 210px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    text-shadow: 0 2px 0 #000, 0 0 16px var(--glow); }
-  .thanks .t3 { font-weight: 800; font-size: 15px; letter-spacing: .04em; color: rgba(255,255,255,.85); }
+  .thanks .t1 { font-weight: 900; font-size: 26px; letter-spacing: .12em; color: var(--oro); text-shadow: 0 0 0 #2a0008, 3px 0 0 #2a0008, -3px 0 0 #2a0008, 0 3px 0 #2a0008, 0 -3px 0 #2a0008, 2px 2px 0 #2a0008, -2px 2px 0 #2a0008, 2px -2px 0 #2a0008, -2px -2px 0 #2a0008, 0 5px 0 #000, 0 0 18px var(--glow); }
+  .thanks .t2 { font-weight: 900; font-size: 48px; margin: 0 auto; max-width: 396px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    text-shadow: 0 0 0 #2a0008, 3px 0 0 #2a0008, -3px 0 0 #2a0008, 0 3px 0 #2a0008, 0 -3px 0 #2a0008, 2px 2px 0 #2a0008, -2px 2px 0 #2a0008, 2px -2px 0 #2a0008, -2px -2px 0 #2a0008, 0 5px 0 #000, 0 0 18px var(--glow); }
+  .thanks .t3 { font-weight: 900; font-size: 28px; color: #fff; text-shadow: 0 0 0 #2a0008, 3px 0 0 #2a0008, -3px 0 0 #2a0008, 0 3px 0 #2a0008, 0 -3px 0 #2a0008, 2px 2px 0 #2a0008, -2px 2px 0 #2a0008, 2px -2px 0 #2a0008, -2px -2px 0 #2a0008, 0 5px 0 #000, 0 0 18px var(--glow); }
   .thanks.pop { animation: pop .5s cubic-bezier(.2,1.5,.4,1) both; }
   @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 

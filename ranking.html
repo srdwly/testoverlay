@@ -30,7 +30,7 @@
      ?taps=5   cuántos puestos de taps mostrar (por defecto 10)
      ?alternar=15  monedas y taps se turnan en el mismo lugar cada 15 s (es lo normal en el lienzo completo)
      ?alternar=0   los dos a la vez, uno debajo del otro (como antes)
-     ?top=14       puestos visibles al alternar  ·  ?titulo=0 sin el título chico
+     ?top=14       puestos visibles al alternar  ·  ?titulo=1 con título chico arriba
      ?monedas=live  top de monedas solo de este live (vuelve a mostrar el bloque TOP DEL DÍA)
      ?estilo=panel  cuadros rojos en vez de la lista estilo TikFinity
      ?estilo=pua    lista con la marca del canal (púas oro/plata/cobre, borde negro)
@@ -54,7 +54,7 @@ const CFG = {
   tapsTop: 15,
   alternar: 15,                              // monedas y taps en el MISMO lugar, turnándose cada 15 s (slide). 0 = los dos a la vez como antes
   alternarTop: 14,                           // al alternar: cuántos puestos muestra cada uno (top 14)
-  alternarTitulo: true,                      // al alternar: título chico arriba ("TOP MONEDAS · HOY" / "TOP TAPS")
+  alternarTitulo: false,                     // al alternar: título chico arriba ("TOP MONEDAS · HOY" / "TOP TAPS"). ?titulo=1 lo muestra
   size: 0.765,                               // tamaño de los rankings (0.9 × 0.85: 10% y luego 15% más chico)
   shiftX: 15,                                // mover todo N px a la derecha (en el lienzo 1080×1920)
   comboTimeoutSec: 20,                       // si un combo no avisa que terminó, se guarda igual a los 20 s
@@ -281,7 +281,7 @@ const ALT = CFG.alternar > 0;
 if (ALT) {
   const top = Math.max(1, Math.min(20, +Q.get('top') || CFG.alternarTop));
   CFG.coinsTop = top; if (!Q.get('taps')) CFG.tapsTop = top;
-  if (Q.get('titulo') === '0') CFG.alternarTitulo = false;
+  if (Q.has('titulo')) CFG.alternarTitulo = Q.get('titulo') !== '0';
 }
 const ESTILO = (Q.get('estilo') || CFG.estilo).toLowerCase();
 const LISTA = ESTILO !== 'panel';
@@ -535,7 +535,7 @@ function layout() {
 }
 addEventListener('resize', layout);
 
-/* ── Alternar monedas ↔ taps: el que está sale con slide a la derecha y entra el otro ── */
+/* ── Alternar monedas ↔ taps: el que está sale con slide a la izquierda y entra el otro desde la derecha ── */
 const ALT_DUR = 700;                                   // ms de cada slide
 const ALT_DX = 640;                                    // cuánto se desliza (px del lienzo)
 let altShow = 'monedas';                               // el que se ve ahora
@@ -558,11 +558,11 @@ function altSwap() {
   const from = altShow, to = from === 'monedas' ? 'taps' : 'monedas';
   if (!altHasData(to)) return;                         // si el otro está vacío, se queda el actual
   altShow = to;
-  altApply(from, ALT_DX, 0, ALT_DUR);                  // sale hacia la derecha
-  altApply(to, -ALT_DX, 0, 0);                         // el otro espera a la izquierda…
+  altApply(from, -ALT_DX, 0, ALT_DUR);                 // sale hacia la izquierda
+  altApply(to, ALT_DX, 0, 0);                          // el otro espera a la derecha…
   $('#p-' + to).offsetWidth;
   setTimeout(() => altApply(to, 0, 1, ALT_DUR), ALT_DUR * 0.45);   // …y entra deslizándose
-  setTimeout(() => { if (altShow !== from) altApply(from, ALT_DX, 0, 0); }, ALT_DUR + 50);
+  setTimeout(() => { if (altShow !== from) altApply(from, -ALT_DX, 0, 0); }, ALT_DUR + 50);
 }
 function altStart() {
   if (!ALT) return;

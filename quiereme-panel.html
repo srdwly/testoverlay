@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel Quiéreme</title>
+<!--
+  Púa que invita a mandar el regalo "Quiéreme" (Heart Me). Fuente de navegador en OBS, fondo transparente, sin sonido.
+
+  CÓMO SE COMPORTA
+    · Aparece cada 15 s (sale sola a los ~7 s) con "Manda tu Quiéreme" y "Gracias por estar aquí".
+    · Cuando alguien manda un Quiéreme (TikFinity) aparece al toque con "¡Gracias, nombre!" (solo el nombre, sin foto).
+    · Mientras está escondida no dibuja nada (no gasta).
+
+  EN OBS (recomendado): fuente de navegador de 400 x 460. La púa llena la fuente: la mueves y la achicas
+  directo en OBS arrastrándola. Ponla arriba a la derecha.
+  Si prefieres una fuente de lienzo completo 1080 x 1920, la púa se pone sola arriba a la derecha
+  (x= e y= cambian la separación del borde, escala= el tamaño).
+
+  PARÁMETROS (opcionales)
+    cada=15              segundos entre apariciones
+    img=URL              imagen del regalo Quiéreme. Si no se pone, se toma sola del primer Quiéreme que llega
+                         por TikFinity y se guarda. Mientras no hay ninguna se ve la púa con corazón dibujada.
+    paleta=rojo | vapor | comp   colores: rojizos (por defecto), vaporwave, rojo + turquesa
+    msgs=Texto 1|Texto 2   frases (la primera sale siempre, las otras se turnan)
+    gracias=0            no agradecer cuando llega un Quiéreme
+    fan=Heart Me         nombre exacto del regalo si TikTok lo cambia
+    fijo=1               se queda siempre visible (sin esconderse)
+
+  Prueba en el navegador: tecla Q = agradecimiento con el nombre "Prueba" (no inventa donadores). Tecla M = aparecer ahora.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { --oro: var(--acento, #f6c445); --font: 'Montserrat', 'Arial Black', 'Segoe UI', sans-serif; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: var(--font); }
+
+  /* caja de 400 x 460: la púa (300 x 340) + margen para los corazoncitos */
+  #box { position: absolute; left: 0; top: 0; width: 400px; height: 460px; transform-origin: 0 0; }
+  .panel { position: absolute; left: 50px; top: 70px; width: 300px; height: 340px; color: #fff; display: none; }
+  .panel.on { display: block; animation: entrar .7s cubic-bezier(.2,1.35,.4,1) both; }
+  .panel.off { display: block; animation: salir .5s cubic-bezier(.5,0,.9,.4) both; }
+  @keyframes entrar { from { opacity: 0; transform: translateY(-40px) scale(.6) rotate(-8deg); } to { opacity: 1; transform: none; } }
+  @keyframes salir { to { opacity: 0; transform: translateY(-30px) scale(.7) rotate(6deg); } }
+
+  /* fondo: imagen fija (se dibuja una sola vez) */
+  .bg { position: absolute; left: -30px; top: -30px; width: 360px; height: 400px; }
+  /* borde dorado que recorre la púa: solo se mueve el trazo */
+  .borde { position: absolute; left: 0; top: 0; width: 300px; height: 340px; overflow: visible; }
+  .borde path { stroke-dasharray: 220 680; animation: recorrer 3.2s linear infinite; }
+  .borde path.b2 { animation-delay: -1.6s; }
+  @keyframes recorrer { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -900; } }
+  .brillo { position: absolute; left: 0; top: 0; width: 300px; height: 340px; overflow: hidden;
+    clip-path: path('M150 334C112 296 10 178 10 96 10 34 60 8 150 8s140 26 140 88c0 82-102 200-140 238z'); }
+  .brillo i { position: absolute; top: -40px; left: -120px; width: 70px; height: 420px; transform: skewX(-18deg);
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.13), transparent); animation: barrer 2.6s ease-in-out .5s both; }
+  @keyframes barrer { to { transform: translateX(520px) skewX(-18deg); } }
+
+  /* ícono (imagen del Quiéreme o púa dibujada) */
+  .ico { position: absolute; left: 95px; top: 30px; width: 110px; height: 121px; }
+  .ico > div { width: 100%; height: 100%; animation: latir 1.6s ease-in-out infinite; transform-origin: 50% 55%; }
+  .ico img, .ico svg { width: 100%; height: 100%; display: block; object-fit: contain; }
+  .ico.real { left: 90px; top: 30px; width: 120px; height: 120px; }
+  @keyframes latir { 0%, 40%, 100% { transform: scale(1); } 12% { transform: scale(1.12); } 24% { transform: scale(.97); } 32% { transform: scale(1.07); } }
+  .halo { position: absolute; left: 70px; top: 10px; width: 160px; height: 160px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(var(--halo),.5), rgba(var(--halo),0) 65%); animation: halo 1.6s ease-out infinite; }
+  @keyframes halo { 0%, 40%, 100% { transform: scale(.85); opacity: .6; } 15% { transform: scale(1.2); opacity: 1; } }
+
+  .kicker { position: absolute; top: 168px; left: 0; right: 0; text-align: center; font-weight: 800; font-size: 13px;
+    letter-spacing: .22em; color: var(--oro); }
+  .rot { position: absolute; top: 178px; left: 58px; right: 58px; height: 64px; }
+  .msg { position: absolute; left: 0; right: 0; text-align: center; font-weight: 900; font-size: 24px; line-height: 1.08;
+    text-shadow: 0 2px 0 #000, 0 0 14px var(--glow); }
+  .msg .w { display: inline-block; white-space: nowrap; }
+  .msg .l { display: inline-block; opacity: 0; transform: translateY(80%) rotate(6deg); }
+  .msg.in .l { animation: letraIn .5s cubic-bezier(.2,1.4,.4,1) forwards; }
+  .msg.out { animation: msgOut .3s ease-in forwards; }
+  .msg.out .l { opacity: 1; transform: none; }
+  @keyframes letraIn { to { opacity: 1; transform: none; } }
+  @keyframes msgOut { to { opacity: 0; transform: translateY(-14px); } }
+  .oro { color: var(--oro); }
+
+  /* agradecimiento */
+  .thanks { position: absolute; left: 0; right: 0; top: 160px; text-align: center; display: none; }
+  .agradece .thanks { display: block; }
+  .agradece .kicker, .agradece .rot { display: none; }
+  .thanks .t1 { font-weight: 900; font-size: 15px; letter-spacing: .16em; color: var(--oro); }
+  .thanks .t2 { font-weight: 900; font-size: 27px; margin: 4px auto; max-width: 210px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    text-shadow: 0 2px 0 #000, 0 0 16px var(--glow); }
+  .thanks .t3 { font-weight: 800; font-size: 15px; letter-spacing: .04em; color: rgba(255,255,255,.85); }
+  .thanks.pop { animation: pop .5s cubic-bezier(.2,1.5,.4,1) both; }
+  @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+
+  .p { position: absolute; left: 0; top: 0; width: 18px; height: 16px; will-change: transform, opacity; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="box">
+  <div class="panel" id="P">
+    <img class="bg" alt="" id="bg">
+    <svg class="borde" viewBox="0 0 300 340" aria-hidden="true">
+      <defs><linearGradient id="gb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff6cf"/><stop offset=".5" stop-color="#f6c445"/><stop offset="1" stop-color="#b8801c"/></linearGradient></defs>
+      <path d="M150 334C112 296 10 178 10 96 10 34 60 8 150 8s140 26 140 88c0 82-102 200-140 238z" fill="none" stroke="url(#gb)" stroke-width="6" stroke-linecap="round"/>
+      <path class="b2" d="M150 334C112 296 10 178 10 96 10 34 60 8 150 8s140 26 140 88c0 82-102 200-140 238z" fill="none" stroke="url(#gb)" stroke-width="6" stroke-linecap="round"/>
+    </svg>
+    <div class="brillo"><i></i></div>
+    <div class="halo"></div>
+    <div class="ico" id="ico"></div>
+    <div class="rot" id="rot"></div>
+    <div class="thanks" id="T"><div class="t1">¡GRACIAS!</div><div class="t2" id="nm"></div><div class="t3">Bienvenid@ ❤</div></div>
+  </div>
+  <div id="fx"></div>
+</div>
+
+<script>
+const Q = new URLSearchParams(location.search);
+const num = (k, d) => { const v = parseFloat(Q.get(k)); return isFinite(v) ? v : d; };
+const CFG = {
+  cada: Math.max(5, num('cada', 15)) * 1000,
+  gracias: Q.get('gracias') !== '0', fijo: Q.get('fijo') === '1',
+  fan: Q.get('fan') || '', fanId: 7934, ws: 'ws://localhost:21213/',
+  x: num('x', 30), y: num('y', 200), escala: num('escala', 1),
+};
+const MSGS = (Q.get('msgs') ? Q.get('msgs').split('|') : [
+  'Manda tu <b class="oro">Quiéreme</b>',
+  'Gracias por <b class="oro">estar aquí</b>',
+]).map(s => s.trim()).filter(Boolean);
+
+/* PALETAS: ?paleta=rojo (por defecto) | vapor | comp */
+const PALETAS = {
+  vapor: { a: '#ff3d8b', b: '#2a0a4a', c: '#6a0dad', borde: ['#7af6ff', '#ff4fd8', '#ff2a4f'], acento: '#7af6ff', glow: '#ff2fa0', halo: '255,47,160', hearts: ['#ff2a4f', '#ff4fd8', '#7af6ff'], sombra: '#ff2fa0' },
+  rojo:  { a: '#ff3b3b', b: '#4a0016', c: '#b0002a', borde: ['#ffe0a3', '#ff6a3d', '#e3001b'], acento: '#ffd36b', glow: '#ff2a2a', halo: '255,60,40', hearts: ['#ff2a2a', '#ff7a3d', '#ffd36b'], sombra: '#ff2a2a' },
+  comp:  { a: '#ff2d55', b: '#04243a', c: '#006d77', borde: ['#b8fff4', '#2ee6d6', '#ff2d55'], acento: '#4ff0e0', glow: '#ff2d55', halo: '46,230,214', hearts: ['#ff2d55', '#2ee6d6', '#ff2d55'], sombra: '#2ee6d6' },
+};
+const PAL = PALETAS[(Q.get('paleta') || 'rojo').toLowerCase()] || PALETAS.rojo;
+document.documentElement.style.setProperty('--acento', PAL.acento);
+document.documentElement.style.setProperty('--glow', PAL.glow);
+document.documentElement.style.setProperty('--halo', PAL.halo);
+
+const $ = id => document.getElementById(id);
+$('gb').innerHTML = `<stop offset="0" stop-color="${PAL.borde[0]}"/><stop offset=".5" stop-color="${PAL.borde[1]}"/><stop offset="1" stop-color="${PAL.borde[2]}"/>`;
+const P = $('P'), box = $('box'), rot = $('rot'), fx = $('fx');
+
+/* ---------- POSICIÓN: fuente chica = la púa llena la fuente (se mueve en OBS); lienzo 1080x1920 = arriba a la derecha ---------- */
+function layout() {
+  const W = innerWidth, H = innerHeight;
+  if (W >= 900 && H >= 1200) {                       // lienzo completo
+    const s = Math.min(W / 1080, H / 1920), sc = s * CFG.escala;
+    box.style.transform = `translate(${W - (CFG.x * s) - 400 * sc + 50 * sc}px, ${CFG.y * s - 70 * sc}px) scale(${sc})`;
+  } else {                                           // la púa llena la fuente
+    const s = Math.min(W / 400, H / 460);
+    box.style.transform = `translate(${(W - 400 * s) / 2}px, ${(H - 460 * s) / 2}px) scale(${s})`;
+  }
+}
+layout(); addEventListener('resize', layout);
+
+/* ---------- FONDO PRE-RENDERIZADO: la púa oscura con sombra se dibuja una vez como imagen fija ---------- */
+const PICK = 'M150 334C112 296 10 178 10 96 10 34 60 8 150 8s140 26 140 88c0 82-102 200-140 238z';
+const PICK_IN = 'M150 326C115 290 17 176 17 96 17 39 64 14 150 14s133 25 133 82c0 80-98 194-133 230z';
+$('bg').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="400" viewBox="-30 -30 360 400">
+  <defs>
+    <filter id="s" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="12"/></filter>
+    <linearGradient id="g" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="${PAL.c}"/><stop offset=".55" stop-color="${PAL.b}"/><stop offset="1" stop-color="${PAL.a}"/></linearGradient>
+    <radialGradient id="h" cx=".5" cy=".28" r=".45"><stop offset="0" stop-color="${PAL.a}" stop-opacity=".55"/><stop offset="1" stop-color="${PAL.a}" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path d="${PICK}" fill="${PAL.sombra}" opacity=".5" filter="url(#s)"/>
+  <path d="${PICK}" transform="translate(0 10)" fill="#000" opacity=".55" filter="url(#s)"/>
+  <path d="${PICK}" fill="#0b0507" stroke="#0b0507" stroke-width="10" stroke-linejoin="round"/>
+  <path d="${PICK}" fill="none" stroke="${PAL.borde[2]}" stroke-opacity=".55" stroke-width="5"/>
+  <path d="${PICK_IN}" fill="url(#g)"/>
+  <path d="${PICK_IN}" fill="url(#h)"/>
+  <path d="${PICK_IN}" fill="none" stroke="${PAL.borde[0]}" stroke-opacity=".45" stroke-width="1"/>
+  <ellipse cx="100" cy="50" rx="70" ry="22" fill="rgba(255,255,255,.07)" transform="rotate(-15 100 50)"/>
+</svg>`);
+
+/* ---------- ÍCONO: imagen real del Quiéreme (pendiente) o púa dibujada ---------- */
+const IMG_KEY = 'quiereme-panel-img';
+let giftImg = Q.get('img') || (() => { try { return localStorage.getItem(IMG_KEY) || ''; } catch { return ''; } })();
+const PICK_SVG = `<svg viewBox="0 0 100 110"><defs>
+  <linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff4a4f"/><stop offset=".45" stop-color="#e3171f"/><stop offset="1" stop-color="#7d040c"/></linearGradient>
+  <linearGradient id="o" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2b8"/><stop offset=".5" stop-color="#f6c445"/><stop offset="1" stop-color="#a9700f"/></linearGradient></defs>
+  <path d="M50 104C38 92 8 54 8 30 8 12 24 6 50 6s42 6 42 24c0 24-30 62-42 74z" fill="url(#r)" stroke="#0b0507" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M50 104C38 92 8 54 8 30 8 12 24 6 50 6s42 6 42 24c0 24-30 62-42 74z" fill="none" stroke="url(#o)" stroke-width="3"/>
+  <ellipse cx="34" cy="22" rx="20" ry="8" fill="rgba(255,255,255,.28)" transform="rotate(-18 34 22)"/>
+  <path d="M50 66C38 57 29 49 29 39c0-7 5-12 11-12 4.5 0 8 2.5 10 6 2-3.5 5.5-6 10-6 6 0 11 5 11 12 0 10-9 18-21 27z" fill="#fff" stroke="#0b0507" stroke-width="3" stroke-linejoin="round"/></svg>`;
+function setIcon() {
+  const ico = $('ico');
+  if (giftImg) {
+    ico.className = 'ico real'; ico.innerHTML = '<div><img alt="" referrerpolicy="no-referrer"></div>';
+    const im = ico.querySelector('img'); im.onerror = () => { giftImg = ''; setIcon(); }; im.src = giftImg;
+  } else { ico.className = 'ico'; ico.innerHTML = '<div><img alt="" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(PICK_SVG.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')) + '"></div>'; }
+}
+setIcon();
+function setGiftImg(url) {
+  if (!url || url === giftImg || Q.get('img')) return;
+  giftImg = url; try { localStorage.setItem(IMG_KEY, url); } catch {}
+  setIcon();
+}
+
+/* ---------- FRASES letra por letra ---------- */
+function letters(html) {
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  const out = []; let i = 0;
+  const walk = (n, cls) => n.childNodes.forEach(ch => {
+    if (ch.nodeType === 3) for (const c of ch.textContent)
+      out.push(c === ' ' ? '\u0001' : `<span class="l ${cls}" style="animation-delay:${(i++ * .028).toFixed(3)}s">${c}</span>`);
+    else walk(ch, ch.className || cls);
+  });
+  walk(tmp, '');
+  return out.join('').split('\u0001').map(w => `<span class="w">${w}</span>`).join(' ');
+}
+let cur = null;
+function say(html) {
+  if (cur) { const o = cur; o.classList.add('out'); setTimeout(() => o.remove(), 320); }
+  const m = document.createElement('div'); m.className = 'msg'; m.innerHTML = letters(html);
+  rot.appendChild(m); void m.offsetWidth; m.classList.add('in'); cur = m;
+}
+
+/* ---------- PARTÍCULAS: un solo corazón pre-renderizado, solo transform/opacity ---------- */
+const HEART = c => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 22"><path d="M12 21C6 16 1 12 1 7a5 5 0 0 1 11-2 5 5 0 0 1 11 2c0 5-5 9-11 14z" fill="${c}" stroke="#0b0507" stroke-width="1.5"/></svg>`);
+const HEARTS = PAL.hearts.map(HEART);
+function burst(n, big) {
+  for (let i = 0; i < n; i++) {
+    const p = new Image(); p.className = 'p'; p.src = HEARTS[i % 3]; fx.appendChild(p);
+    const s = (big ? .9 : .6) + Math.random() * .8, a = Math.random() * Math.PI * 2, d = (big ? 120 : 80) + Math.random() * 70;
+    const x0 = 191, y0 = 160, dx = Math.cos(a) * d, dy = Math.sin(a) * d * .8 - 30;
+    p.animate([
+      { transform: `translate(${x0}px,${y0}px) scale(.2)`, opacity: 0 },
+      { transform: `translate(${x0 + dx * .6}px,${y0 + dy * .6}px) scale(${s})`, opacity: 1, offset: .35 },
+      { transform: `translate(${x0 + dx}px,${y0 + dy - 30}px) scale(${s * .6})`, opacity: 0 },
+    ], { duration: 1300 + Math.random() * 700, easing: 'cubic-bezier(.15,.8,.3,1)', delay: Math.random() * 250 }).onfinish = () => p.remove();
+  }
+}
+
+/* ---------- CICLO ---------- */
+let visible = false, busy = false, alt = 1, timers = [];
+const later = (f, ms) => timers.push(setTimeout(f, ms));
+const clearAll = () => { timers.forEach(clearTimeout); timers = []; };
+function show() { if (visible) return; visible = true; P.className = 'panel on'; }
+function hide() {
+  if (CFG.fijo) return invite(true);
+  visible = false; P.className = 'panel off';
+  later(() => { if (!visible) { P.className = 'panel'; rot.innerHTML = ''; cur = null; } }, 520);
+}
+function invite(again) {
+  if (busy) return;
+  clearAll(); P.classList.remove('agradece');
+  if (!again) show();
+  later(() => burst(10, false), 250);
+  say(MSGS[0]);
+  if (MSGS.length > 1) { later(() => say(MSGS[alt]), 3000); alt = alt % (MSGS.length - 1) + 1; }
+  later(hide, MSGS.length > 1 ? 6400 : 4200);
+}
+const queue = [];
+function thank(name) {
+  queue.push(name); if (busy) return;
+  busy = true; clearAll(); show(); next();
+}
+function next() {
+  const nm = queue.shift();
+  if (nm == null) { busy = false; return later(hide, 300); }
+  P.classList.add('agradece'); $('nm').textContent = nm;
+  const T = $('T'); T.classList.remove('pop'); void T.offsetWidth; T.classList.add('pop');
+  burst(18, true);
+  later(next, 3600);
+}
+setInterval(() => { if (!visible && !busy) invite(); }, CFG.cada);
+setTimeout(invite, 1200);
+
+/* ---------- TikFinity: agradecer cada Quiéreme (solo el nombre) ---------- */
+const isFan = (name, id) => CFG.fan ? String(name || '').toLowerCase() === CFG.fan.toLowerCase()
+  : (/heart\s*me|qui[eé]reme/i.test(name || '') || +id === CFG.fanId);
+const seen = new Set();
+function onGift(d) {
+  if (!isFan(d.giftName, d.giftId)) return;
+  setGiftImg(d.giftPictureUrl || d.gift?.giftPictureUrl || '');
+  if (d.giftType === 1 && !d.repeatEnd) return;
+  const k = (d.uniqueId || '') + '|' + (d.msgId || d.groupId || Date.now());
+  if (seen.has(k)) return; seen.add(k); if (seen.size > 500) seen.clear();
+  if (CFG.gracias) thank(d.nickname || d.uniqueId || 'alguien');
+}
+let ws, reT;
+function connect() {
+  try { ws = new WebSocket(CFG.ws); } catch (e) { return retry(); }
+  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.event === 'gift') onGift(m.data || {}); };
+  ws.onerror = () => {}; ws.onclose = retry;
+}
+function retry() { clearTimeout(reT); reT = setTimeout(connect, 5000); }
+connect();
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (k === 'q') thank('Prueba'); if (k === 'm' && !visible) invite(); });
+window.__probar = n => thank(n || 'Prueba');
+</script>
+</body>
+</html>

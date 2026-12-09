@@ -8,7 +8,7 @@
   Púa que invita a mandar el regalo "Quiéreme" (Heart Me). Fuente de navegador en OBS, fondo transparente, sin sonido.
 
   CÓMO SE COMPORTA
-    · Aparece cada 15 s (sale sola a los ~7 s) con "Manda tu Quiéreme" y una frase más.
+    · Aparece cada 15 s (sale sola a los ~7 s) con "Manda tu Quiéreme" y "Gracias por estar aquí".
     · Cuando alguien manda un Quiéreme (TikFinity) aparece al toque con "¡Gracias, nombre!" (solo el nombre, sin foto).
     · Mientras está escondida no dibuja nada (no gasta).
 
@@ -21,7 +21,8 @@
     cada=15              segundos entre apariciones
     img=URL              imagen del regalo Quiéreme. Si no se pone, se toma sola del primer Quiéreme que llega
                          por TikFinity y se guarda. Mientras no hay ninguna se ve la púa con corazón dibujada.
-    msgs=Texto 1|Texto 2|Texto 3   frases (la primera sale siempre, las otras se turnan)
+    paleta=vapor | rojo | comp   colores: vaporwave (por defecto), rojizos, rojo + turquesa
+    msgs=Texto 1|Texto 2   frases (la primera sale siempre, las otras se turnan)
     gracias=0            no agradecer cuando llega un Quiéreme
     fan=Heart Me         nombre exacto del regalo si TikTok lo cambia
     fijo=1               se queda siempre visible (sin esconderse)
@@ -31,7 +32,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
 <style>
-  :root { --oro: #f6c445; --font: 'Montserrat', 'Arial Black', 'Segoe UI', sans-serif; }
+  :root { --oro: var(--acento, #f6c445); --font: 'Montserrat', 'Arial Black', 'Segoe UI', sans-serif; }
   html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: var(--font); }
 
   /* caja de 400 x 460: la púa (300 x 340) + margen para los corazoncitos */
@@ -62,14 +63,14 @@
   .ico.real { left: 90px; top: 30px; width: 120px; height: 120px; }
   @keyframes latir { 0%, 40%, 100% { transform: scale(1); } 12% { transform: scale(1.12); } 24% { transform: scale(.97); } 32% { transform: scale(1.07); } }
   .halo { position: absolute; left: 70px; top: 10px; width: 160px; height: 160px; border-radius: 50%;
-    background: radial-gradient(circle, rgba(227,23,31,.5), rgba(227,23,31,0) 65%); animation: halo 1.6s ease-out infinite; }
+    background: radial-gradient(circle, rgba(var(--halo),.5), rgba(var(--halo),0) 65%); animation: halo 1.6s ease-out infinite; }
   @keyframes halo { 0%, 40%, 100% { transform: scale(.85); opacity: .6; } 15% { transform: scale(1.2); opacity: 1; } }
 
   .kicker { position: absolute; top: 168px; left: 0; right: 0; text-align: center; font-weight: 800; font-size: 13px;
     letter-spacing: .22em; color: var(--oro); }
-  .rot { position: absolute; top: 190px; left: 58px; right: 58px; height: 64px; }
+  .rot { position: absolute; top: 178px; left: 58px; right: 58px; height: 64px; }
   .msg { position: absolute; left: 0; right: 0; text-align: center; font-weight: 900; font-size: 24px; line-height: 1.08;
-    text-shadow: 0 2px 0 #000, 0 0 14px rgba(227,23,31,.6); }
+    text-shadow: 0 2px 0 #000, 0 0 14px var(--glow); }
   .msg .w { display: inline-block; white-space: nowrap; }
   .msg .l { display: inline-block; opacity: 0; transform: translateY(80%) rotate(6deg); }
   .msg.in .l { animation: letraIn .5s cubic-bezier(.2,1.4,.4,1) forwards; }
@@ -80,13 +81,13 @@
   .oro { color: var(--oro); }
 
   /* agradecimiento */
-  .thanks { position: absolute; left: 0; right: 0; top: 150px; text-align: center; display: none; }
+  .thanks { position: absolute; left: 0; right: 0; top: 160px; text-align: center; display: none; }
   .agradece .thanks { display: block; }
   .agradece .kicker, .agradece .rot { display: none; }
   .thanks .t1 { font-weight: 900; font-size: 15px; letter-spacing: .16em; color: var(--oro); }
   .thanks .t2 { font-weight: 900; font-size: 27px; margin: 4px auto; max-width: 210px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    text-shadow: 0 2px 0 #000, 0 0 16px rgba(227,23,31,.8); }
-  .thanks .t3 { font-weight: 700; font-size: 13px; color: rgba(255,255,255,.85); }
+    text-shadow: 0 2px 0 #000, 0 0 16px var(--glow); }
+  .thanks .t3 { font-weight: 800; font-size: 15px; letter-spacing: .04em; color: rgba(255,255,255,.85); }
   .thanks.pop { animation: pop .5s cubic-bezier(.2,1.5,.4,1) both; }
   @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 
@@ -105,9 +106,8 @@
     <div class="brillo"><i></i></div>
     <div class="halo"></div>
     <div class="ico" id="ico"></div>
-    <div class="kicker">CLUB DE FANS</div>
     <div class="rot" id="rot"></div>
-    <div class="thanks" id="T"><div class="t1">¡GRACIAS!</div><div class="t2" id="nm"></div><div class="t3">Bienvenid@ al club ❤</div></div>
+    <div class="thanks" id="T"><div class="t1">¡GRACIAS!</div><div class="t2" id="nm"></div><div class="t3">Bienvenid@ ❤</div></div>
   </div>
   <div id="fx"></div>
 </div>
@@ -123,11 +123,22 @@ const CFG = {
 };
 const MSGS = (Q.get('msgs') ? Q.get('msgs').split('|') : [
   'Manda tu <b class="oro">Quiéreme</b>',
-  'Únete a mi <b class="oro">club de fans</b>',
   'Gracias por <b class="oro">estar aquí</b>',
 ]).map(s => s.trim()).filter(Boolean);
 
+/* PALETAS: ?paleta=vapor (por defecto) | rojo | comp */
+const PALETAS = {
+  vapor: { a: '#ff3d8b', b: '#2a0a4a', c: '#6a0dad', borde: ['#7af6ff', '#ff4fd8', '#ff2a4f'], acento: '#7af6ff', glow: '#ff2fa0', halo: '255,47,160', hearts: ['#ff2a4f', '#ff4fd8', '#7af6ff'], sombra: '#ff2fa0' },
+  rojo:  { a: '#ff3b3b', b: '#4a0016', c: '#b0002a', borde: ['#ffe0a3', '#ff6a3d', '#e3001b'], acento: '#ffd36b', glow: '#ff2a2a', halo: '255,60,40', hearts: ['#ff2a2a', '#ff7a3d', '#ffd36b'], sombra: '#ff2a2a' },
+  comp:  { a: '#ff2d55', b: '#04243a', c: '#006d77', borde: ['#b8fff4', '#2ee6d6', '#ff2d55'], acento: '#4ff0e0', glow: '#ff2d55', halo: '46,230,214', hearts: ['#ff2d55', '#2ee6d6', '#ff2d55'], sombra: '#2ee6d6' },
+};
+const PAL = PALETAS[(Q.get('paleta') || 'vapor').toLowerCase()] || PALETAS.vapor;
+document.documentElement.style.setProperty('--acento', PAL.acento);
+document.documentElement.style.setProperty('--glow', PAL.glow);
+document.documentElement.style.setProperty('--halo', PAL.halo);
+
 const $ = id => document.getElementById(id);
+$('gb').innerHTML = `<stop offset="0" stop-color="${PAL.borde[0]}"/><stop offset=".5" stop-color="${PAL.borde[1]}"/><stop offset="1" stop-color="${PAL.borde[2]}"/>`;
 const P = $('P'), box = $('box'), rot = $('rot'), fx = $('fx');
 
 /* ---------- POSICIÓN: fuente chica = la púa llena la fuente (se mueve en OBS); lienzo 1080x1920 = arriba a la derecha ---------- */
@@ -149,14 +160,16 @@ const PICK_IN = 'M150 326C115 290 17 176 17 96 17 39 64 14 150 14s133 25 133 82c
 $('bg').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="400" viewBox="-30 -30 360 400">
   <defs>
     <filter id="s" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="12"/></filter>
-    <radialGradient id="g" cx=".3" cy=".1" r="1"><stop offset="0" stop-color="#5a0c12"/><stop offset=".55" stop-color="#1a0507"/><stop offset="1" stop-color="#3c060c"/></radialGradient>
+    <linearGradient id="g" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="${PAL.c}"/><stop offset=".55" stop-color="${PAL.b}"/><stop offset="1" stop-color="${PAL.a}"/></linearGradient>
+    <radialGradient id="h" cx=".5" cy=".28" r=".45"><stop offset="0" stop-color="${PAL.a}" stop-opacity=".55"/><stop offset="1" stop-color="${PAL.a}" stop-opacity="0"/></radialGradient>
   </defs>
-  <path d="${PICK}" fill="#e3171f" opacity=".45" filter="url(#s)"/>
+  <path d="${PICK}" fill="${PAL.sombra}" opacity=".5" filter="url(#s)"/>
   <path d="${PICK}" transform="translate(0 10)" fill="#000" opacity=".55" filter="url(#s)"/>
   <path d="${PICK}" fill="#0b0507" stroke="#0b0507" stroke-width="10" stroke-linejoin="round"/>
-  <path d="${PICK}" fill="none" stroke="#8a5a12" stroke-width="5"/>
+  <path d="${PICK}" fill="none" stroke="${PAL.borde[2]}" stroke-opacity=".55" stroke-width="5"/>
   <path d="${PICK_IN}" fill="url(#g)"/>
-  <path d="${PICK_IN}" fill="none" stroke="rgba(246,196,69,.35)" stroke-width="1"/>
+  <path d="${PICK_IN}" fill="url(#h)"/>
+  <path d="${PICK_IN}" fill="none" stroke="${PAL.borde[0]}" stroke-opacity=".45" stroke-width="1"/>
   <ellipse cx="100" cy="50" rx="70" ry="22" fill="rgba(255,255,255,.07)" transform="rotate(-15 100 50)"/>
 </svg>`);
 
@@ -205,7 +218,7 @@ function say(html) {
 
 /* ---------- PARTÍCULAS: un solo corazón pre-renderizado, solo transform/opacity ---------- */
 const HEART = c => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 22"><path d="M12 21C6 16 1 12 1 7a5 5 0 0 1 11-2 5 5 0 0 1 11 2c0 5-5 9-11 14z" fill="${c}" stroke="#0b0507" stroke-width="1.5"/></svg>`);
-const HEARTS = [HEART('#e3171f'), HEART('#e3171f'), HEART('#f6c445')];
+const HEARTS = PAL.hearts.map(HEART);
 function burst(n, big) {
   for (let i = 0; i < n; i++) {
     const p = new Image(); p.className = 'p'; p.src = HEARTS[i % 3]; fx.appendChild(p);

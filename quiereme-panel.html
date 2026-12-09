@@ -68,26 +68,31 @@
 
   .kicker { position: absolute; top: 168px; left: 0; right: 0; text-align: center; font-weight: 800; font-size: 13px;
     letter-spacing: .22em; color: var(--oro); }
-  .rot { position: absolute; top: 178px; left: 58px; right: 58px; height: 64px; }
-  .msg { position: absolute; left: 0; right: 0; text-align: center; font-weight: 900; font-size: 24px; line-height: 1.08;
-    text-shadow: 0 2px 0 #000, 0 0 14px var(--glow); }
+  /* letras grandes: pueden salirse de la púa (se leen mejor en el celular) */
+  .rot { position: absolute; top: 146px; left: -50px; right: -50px; height: 140px; }
+  .msg { position: absolute; left: 0; right: 0; text-align: center; font-weight: 900; font-size: 64px; line-height: .98;
+    text-shadow: 4px 0 0 #2a0008, -4px 0 0 #2a0008, 0 4px 0 #2a0008, 0 -4px 0 #2a0008, 3px 3px 0 #2a0008, -3px 3px 0 #2a0008, 3px -3px 0 #2a0008, -3px -3px 0 #2a0008, 0 7px 0 #000, 0 0 22px var(--glow); }
   .msg .w { display: inline-block; white-space: nowrap; }
-  .msg .l { display: inline-block; opacity: 0; transform: translateY(80%) rotate(6deg); }
-  .msg.in .l { animation: letraIn .5s cubic-bezier(.2,1.4,.4,1) forwards; }
+  .msg .l, .t2 .l { display: inline-block; }
+  /* llamar la atención: entra de golpe, late como corazón y una ola recorre las letras sin parar */
+  .msg.in, .t2.in { animation: golpe .6s cubic-bezier(.2,1.5,.4,1) both, latido2 1.3s ease-in-out .9s infinite; }
+  .msg.in .l, .t2.in .l { animation: ola 1.3s ease-in-out infinite; }
   .msg.out { animation: msgOut .3s ease-in forwards; }
-  .msg.out .l { opacity: 1; transform: none; }
-  @keyframes letraIn { to { opacity: 1; transform: none; } }
+  @keyframes golpe { 0% { opacity: 0; transform: scale(2.6) rotate(-8deg); } 55% { opacity: 1; transform: scale(.88) rotate(2deg); }
+    78% { transform: scale(1.06) rotate(-1deg); } 100% { opacity: 1; transform: none; } }
+  @keyframes latido2 { 0%, 60%, 100% { transform: scale(1); } 12% { transform: scale(1.1); } 26% { transform: scale(.97); } 40% { transform: scale(1.05); } }
+  @keyframes ola { 0%, 34%, 100% { transform: none; } 12% { transform: translateY(-16px) rotate(-5deg) scale(1.08); } 22% { transform: translateY(3px); } }
   @keyframes msgOut { to { opacity: 0; transform: translateY(-14px); } }
   .oro { color: var(--oro); }
 
   /* agradecimiento */
-  .thanks { position: absolute; left: 0; right: 0; top: 160px; text-align: center; display: none; }
+  .thanks { position: absolute; left: -50px; right: -50px; top: 138px; text-align: center; display: none; }
   .agradece .thanks { display: block; }
   .agradece .kicker, .agradece .rot { display: none; }
-  .thanks .t1 { font-weight: 900; font-size: 15px; letter-spacing: .16em; color: var(--oro); }
-  .thanks .t2 { font-weight: 900; font-size: 27px; margin: 4px auto; max-width: 210px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    text-shadow: 0 2px 0 #000, 0 0 16px var(--glow); }
-  .thanks .t3 { font-weight: 800; font-size: 15px; letter-spacing: .04em; color: rgba(255,255,255,.85); }
+  .thanks .t1 { font-weight: 900; font-size: 34px; letter-spacing: .1em; color: var(--oro); text-shadow: 4px 0 0 #2a0008, -4px 0 0 #2a0008, 0 4px 0 #2a0008, 0 -4px 0 #2a0008, 3px 3px 0 #2a0008, -3px 3px 0 #2a0008, 3px -3px 0 #2a0008, -3px -3px 0 #2a0008, 0 7px 0 #000, 0 0 22px var(--glow); }
+  .thanks .t2 { font-weight: 900; font-size: 62px; margin: 0 auto; max-width: 396px; line-height: 1.12; white-space: nowrap;
+    text-shadow: 4px 0 0 #2a0008, -4px 0 0 #2a0008, 0 4px 0 #2a0008, 0 -4px 0 #2a0008, 3px 3px 0 #2a0008, -3px 3px 0 #2a0008, 3px -3px 0 #2a0008, -3px -3px 0 #2a0008, 0 7px 0 #000, 0 0 22px var(--glow); }
+  .thanks .t3 { font-weight: 900; font-size: 36px; color: #fff; text-shadow: 4px 0 0 #2a0008, -4px 0 0 #2a0008, 0 4px 0 #2a0008, 0 -4px 0 #2a0008, 3px 3px 0 #2a0008, -3px 3px 0 #2a0008, 3px -3px 0 #2a0008, -3px -3px 0 #2a0008, 0 7px 0 #000, 0 0 22px var(--glow); }
   .thanks.pop { animation: pop .5s cubic-bezier(.2,1.5,.4,1) both; }
   @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 
@@ -203,11 +208,18 @@ function letters(html) {
   const out = []; let i = 0;
   const walk = (n, cls) => n.childNodes.forEach(ch => {
     if (ch.nodeType === 3) for (const c of ch.textContent)
-      out.push(c === ' ' ? '\u0001' : `<span class="l ${cls}" style="animation-delay:${(i++ * .028).toFixed(3)}s">${c}</span>`);
+      out.push(c === ' ' ? '\u0001' : `<span class="l ${cls}" style="animation-delay:${(.9 + i++ * .07).toFixed(2)}s">${c}</span>`);
     else walk(ch, ch.className || cls);
   });
   walk(tmp, '');
   return out.join('').split('\u0001').map(w => `<span class="w">${w}</span>`).join(' ');
+}
+function setName(nm) {           // nombre letra por letra (como texto, nunca HTML) y achicado si es largo
+  const el = $('nm'); el.className = 't2'; el.textContent = ''; el.style.fontSize = '';
+  [...nm].forEach((c, i) => { const sp = document.createElement('span'); sp.className = 'l'; sp.textContent = c === ' ' ? '\u00a0' : c;
+    sp.style.animationDelay = (.9 + i * .07).toFixed(2) + 's'; el.appendChild(sp); });
+  const w = el.scrollWidth; if (w > 390) el.style.fontSize = Math.max(30, Math.floor(62 * 390 / w)) + 'px';
+  void el.offsetWidth; el.classList.add('in');
 }
 let cur = null;
 function say(html) {
@@ -259,7 +271,7 @@ function thank(name) {
 function next() {
   const nm = queue.shift();
   if (nm == null) { busy = false; return later(hide, 300); }
-  P.classList.add('agradece'); $('nm').textContent = nm;
+  P.classList.add('agradece'); setName(nm);
   const T = $('T'); T.classList.remove('pop'); void T.offsetWidth; T.classList.add('pop');
   burst(18, true);
   later(next, 3600);

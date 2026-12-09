@@ -535,11 +535,11 @@ function layout() {
 }
 addEventListener('resize', layout);
 
-/* ── Alternar monedas ↔ taps: el que está sale con slide a la izquierda y entra el otro desde la derecha ── */
+/* ── Alternar monedas ↔ taps: el que está sale con slide a la izquierda y entra el otro desde la izquierda (de izquierda a derecha) ── */
 const ALT_DUR = 700;                                   // ms de cada slide
 const ALT_DX = 640;                                    // cuánto se desliza (px del lienzo)
 let altShow = 'monedas';                               // el que se ve ahora
-const altOff = { monedas: 0, taps: ALT_DX };           // desplazamiento actual de cada uno (px)
+const altOff = { monedas: 0, taps: -ALT_DX };           // desplazamiento actual de cada uno (px)
 function altTransform(k) {
   const sc = SINGLE ? 1 : CFG.size;
   const dx = ALT && (k === 'monedas' || k === 'taps') ? altOff[k] : 0;
@@ -559,7 +559,7 @@ function altSwap() {
   if (!altHasData(to)) return;                         // si el otro está vacío, se queda el actual
   altShow = to;
   altApply(from, -ALT_DX, 0, ALT_DUR);                 // sale hacia la izquierda
-  altApply(to, ALT_DX, 0, 0);                          // el otro espera a la derecha…
+  altApply(to, -ALT_DX, 0, 0);                         // el otro espera a la izquierda…
   $('#p-' + to).offsetWidth;
   setTimeout(() => altApply(to, 0, 1, ALT_DUR), ALT_DUR * 0.45);   // …y entra deslizándose
   setTimeout(() => { if (altShow !== from) altApply(from, -ALT_DX, 0, 0); }, ALT_DUR + 50);
@@ -567,7 +567,7 @@ function altSwap() {
 function altStart() {
   if (!ALT) return;
   altApply('monedas', 0, 1, 0);
-  altApply('taps', ALT_DX, 0, 0);
+  altApply('taps', -ALT_DX, 0, 0);
   setInterval(altSwap, CFG.alternar * 1000);
 }
 

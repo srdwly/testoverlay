@@ -30,6 +30,8 @@
      ?taps=5   cuántos puestos de taps mostrar (por defecto 10)
      ?alternar=15  monedas y taps se turnan en el mismo lugar cada 15 s (es lo normal en el lienzo completo)
      ?alternar=0   los dos a la vez, uno debajo del otro (como antes)
+     ?club=0       sin el top de CLUB DE FANS en la rotación (por defecto entra si hay datos)
+     ?ver=club     solo el top de club de fans (fuente aparte)
      ?top=14       puestos visibles al alternar  ·  ?titulo=1 con título chico arriba
      ?monedas=live  top de monedas solo de este live (vuelve a mostrar el bloque TOP DEL DÍA)
      ?estilo=panel  cuadros rojos en vez de la lista estilo TikFinity
@@ -54,6 +56,7 @@ const CFG = {
   tapsTop: 15,
   alternar: 15,                              // monedas y taps en el MISMO lugar, turnándose cada 15 s (slide). 0 = los dos a la vez como antes
   alternarTop: 14,                           // al alternar: cuántos puestos muestra cada uno (top 14)
+  club: true,                                // al alternar: suma el top por NIVEL DE CLUB DE FANS (solo si hay datos). ?club=0 lo quita
   alternarTitulo: false,                     // al alternar: título chico arriba ("TOP MONEDAS · HOY" / "TOP TAPS"). ?titulo=1 lo muestra
   size: 0.765,                               // tamaño de los rankings (0.9 × 0.85: 10% y luego 15% más chico)
   shiftX: 15,                                // mover todo N px a la derecha (en el lienzo 1080×1920)
@@ -136,11 +139,11 @@ const CFG = {
   .r1 { background: linear-gradient(90deg, rgba(246,197,68,0.20), rgba(246,197,68,0)); }
 
   /* Taps: filas más bajas para que entren 10 */
-  #p-taps .row { padding: 2px 6px; }
-  #p-taps .row + .row { margin-top: 1px; }
-  #p-taps .pos { width: 34px; font-size: 20px; }
-  #p-taps .av { width: 34px; height: 34px; border-width: 2px; font-size: 15px; }
-  #p-taps .name, #p-taps .val { font-size: 20px; }
+  #p-taps .row, #p-club .row { padding: 2px 6px; }
+  #p-taps .row + .row, #p-club .row + .row { margin-top: 1px; }
+  #p-taps .pos, #p-club .pos { width: 34px; font-size: 20px; }
+  #p-taps .av, #p-club .av { width: 34px; height: 34px; border-width: 2px; font-size: 15px; }
+  #p-taps .name, #p-taps .val, #p-club .name, #p-club .val { font-size: 20px; }
 
   .empty { padding: 12px 10px; text-align: center; color: var(--muted); font-size: 19px; font-weight: 700; }
 
@@ -176,16 +179,16 @@ const CFG = {
   body.lista .panel { width: 520px; background: none; border: none; outline: none; box-shadow: none; overflow: visible; border-radius: 0; }
   body.lista .head { display: none; }
   body.lista .rows { padding: 0; }
-  body.lista .row, body.lista #p-taps .row { gap: 12px; padding: 4px 0; background: none; border-radius: 0; }
-  body.lista .row + .row, body.lista #p-taps .row + .row { margin-top: 2px; }
+  body.lista .row, body.lista #p-taps .row, body.lista #p-club .row { gap: 12px; padding: 4px 0; background: none; border-radius: 0; }
+  body.lista .row + .row, body.lista #p-taps .row + .row, body.lista #p-club .row + .row { margin-top: 2px; }
   body.lista .row.flash .name { color: var(--gold-lt); }
-  body.lista .pos, body.lista #p-taps .pos { width: 46px; font-size: 27px; font-weight: 800; color: #fff; text-shadow: 0 0 3px #000, 0 2px 3px #000; }
-  body.lista .pos.medal, body.lista #p-taps .pos.medal { font-size: 36px; text-shadow: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.7)); }
-  body.lista .av, body.lista #p-taps .av { width: 58px; height: 58px; border: 2px solid rgba(255,255,255,.9); font-size: 24px; position: relative; overflow: visible; box-shadow: 0 2px 5px rgba(0,0,0,.6); }
+  body.lista .pos, body.lista #p-taps .pos, body.lista #p-club .pos { width: 46px; font-size: 27px; font-weight: 800; color: #fff; text-shadow: 0 0 3px #000, 0 2px 3px #000; }
+  body.lista .pos.medal, body.lista #p-taps .pos.medal, body.lista #p-club .pos.medal { font-size: 36px; text-shadow: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.7)); }
+  body.lista .av, body.lista #p-taps .av, body.lista #p-club .av { width: 58px; height: 58px; border: 2px solid rgba(255,255,255,.9); font-size: 24px; position: relative; overflow: visible; box-shadow: 0 2px 5px rgba(0,0,0,.6); }
   body.lista .av .crown { position: absolute; top: -27px; left: 50%; transform: translateX(-50%) rotate(-6deg); font-size: 30px; filter: drop-shadow(0 2px 1px #000); }
   body.lista .txt { flex: 1 1 auto; min-width: 0; }
-  body.lista .name, body.lista #p-taps .name { display: block; font-size: 25px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 2px 3px #000; }
-  body.lista .val, body.lista #p-taps .val { display: block; font-size: 23px; font-weight: 800; color: #fff; text-shadow: 0 0 3px #000, 0 2px 3px #000; margin-top: 1px; }
+  body.lista .name, body.lista #p-taps .name, body.lista #p-club .name { display: block; font-size: 25px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 2px 3px #000; }
+  body.lista .val, body.lista #p-taps .val, body.lista #p-club .val { display: block; font-size: 23px; font-weight: 800; color: #fff; text-shadow: 0 0 3px #000, 0 2px 3px #000; margin-top: 1px; }
   .ic-coin { display: inline-block; width: 19px; height: 19px; border-radius: 50%; vertical-align: -2px; margin-right: 7px;
     background: radial-gradient(circle at 35% 35%, #fff3b0 0%, #f6c544 45%, #b8860b 100%); box-shadow: 0 0 0 1.5px #7a5500, 0 1px 2px #000; }
   .ic-heart { color: #ff2d55; margin-right: 6px; font-size: 21px; }
@@ -200,14 +203,14 @@ const CFG = {
 
   /* ── Estilo PÚA (?estilo=pua): la lista con la marca del canal ── */
   body.pua .head { display: none; }
-  body.pua .row, body.pua #p-taps .row { position: relative; padding: 4px 18px 4px 4px; gap: 12px;
+  body.pua .row, body.pua #p-taps .row, body.pua #p-club .row { position: relative; padding: 4px 18px 4px 4px; gap: 12px;
     background: none; border-left: 4px solid var(--red); border-radius: 0; }
   body.pua .row + .row { margin-top: 5px; }
-  body.pua .row.r1, body.pua #p-taps .row.r1 { border-left-color: var(--gold); }
-  body.pua .row.r2, body.pua #p-taps .row.r2 { border-left-color: #cfd6e0; }
-  body.pua .row.r3, body.pua #p-taps .row.r3 { border-left-color: #c8773a; }
+  body.pua .row.r1, body.pua #p-taps .row.r1, body.pua #p-club .row.r1 { border-left-color: var(--gold); }
+  body.pua .row.r2, body.pua #p-taps .row.r2, body.pua #p-club .row.r2 { border-left-color: #cfd6e0; }
+  body.pua .row.r3, body.pua #p-taps .row.r3, body.pua #p-club .row.r3 { border-left-color: #c8773a; }
   body.pua .row.flash { background: none; }
-  body.pua .pos, body.pua #p-taps .pos { position: relative; width: 44px; height: 48px; display: flex; align-items: center; justify-content: center; }
+  body.pua .pos, body.pua #p-taps .pos, body.pua #p-club .pos { position: relative; width: 44px; height: 48px; display: flex; align-items: center; justify-content: center; }
   body.pua .pick { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 2px 2px rgba(0,0,0,.8)); }
   body.pua .pick path { fill: #140a0c; stroke: var(--red); stroke-width: 7; }
   body.pua .r1 .pick path { fill: url(#gold); stroke: #000; }
@@ -215,11 +218,11 @@ const CFG = {
   body.pua .r3 .pick path { fill: url(#copper); stroke: #000; }
   body.pua .pos b { position: relative; margin-top: -6px; font: 900 22px "Arial Black", "Segoe UI", Arial, sans-serif; color: #fff; text-shadow: 0 2px 0 #000; }
   body.pua .r1 .pos b, body.pua .r2 .pos b, body.pua .r3 .pos b { color: #1a0a00; text-shadow: 0 1px 0 rgba(255,255,255,.45); }
-  body.pua .av, body.pua #p-taps .av { border: 3px solid #fff; box-shadow: 0 0 0 1.5px #000, 0 3px 6px rgba(0,0,0,.7); }
-  body.pua .r1 .av, body.pua #p-taps .r1 .av { border-color: var(--gold); }
-  body.pua .r2 .av, body.pua #p-taps .r2 .av { border-color: #cfd6e0; }
-  body.pua .r3 .av, body.pua #p-taps .r3 .av { border-color: #c8773a; }
-  body.pua .val, body.pua #p-taps .val { color: var(--gold); }
+  body.pua .av, body.pua #p-taps .av, body.pua #p-club .av { border: 3px solid #fff; box-shadow: 0 0 0 1.5px #000, 0 3px 6px rgba(0,0,0,.7); }
+  body.pua .r1 .av, body.pua #p-taps .r1 .av, body.pua #p-club .r1 .av { border-color: var(--gold); }
+  body.pua .r2 .av, body.pua #p-taps .r2 .av, body.pua #p-club .r2 .av { border-color: #cfd6e0; }
+  body.pua .r3 .av, body.pua #p-taps .r3 .av, body.pua #p-club .r3 .av { border-color: #c8773a; }
+  body.pua .val, body.pua #p-taps .val, body.pua #p-club .val { color: var(--gold); }
   body.pua .ic-heart { color: var(--red); text-shadow: 0 0 2px #000; }
   body.pua .king { padding: 30px 18px 8px 8px; border-left: 4px solid var(--gold);
     background: none; border-radius: 0; }
@@ -228,11 +231,18 @@ const CFG = {
   body.pua .tag { background: linear-gradient(180deg, #fff0b8, #f6c544 55%, #b8860b); color: #000; border-color: #000; box-shadow: none; text-shadow: none; }
 
   /* Top de monedas y de taps: nombres angostos (162 px); si no entran, pasan a 2 líneas (y luego "…") */
-  body.lista #p-monedas .row .name, body.lista #p-taps .row .name {
+  body.lista #p-monedas .row .name, body.lista #p-taps .row .name, body.lista #p-club .row .name {
     max-width: 162px; white-space: normal; overflow-wrap: anywhere; line-height: 1.1;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis;
   }
 
+  /* Insignia de nivel del club de fans: colores del Quiéreme de TikTok (corazón coral, borde crema, fondo naranja-amarillo) */
+  .fan-badge { display: inline-flex; align-items: center; gap: 4px; padding: 0 9px 0 6px; border-radius: 12px; line-height: 1.25;
+    background: linear-gradient(180deg, #ff8a6e 0%, #ff614e 45%, #e64028 100%); border: 2px solid #ffe3b5; box-shadow: 0 0 0 1px rgba(120,20,0,.55), 0 2px 3px rgba(0,0,0,.45);
+    color: #fff; font-weight: 900; text-shadow: 0 1px 0 #a8240f; }
+  .fan-badge i { font-style: normal; color: #ffe3b5; font-size: .85em; }
+  .fan-badge.alto { background: linear-gradient(180deg, #ffd23a 0%, #ffb21a 50%, #ff9e07 100%); color: #d8361f; text-shadow: 0 1px 0 #ffe9a8; }
+  .fan-badge.alto i { color: #ff614e; }
   /* ── Alternar monedas ↔ taps en el mismo lugar ── */
   .alt-title { display: none; }
   body.alt .alt-title { display: table; margin: 0 0 30px; font-size: 20px; padding: 2px 12px; }
@@ -259,6 +269,12 @@ const CFG = {
     <div class="body"></div>
     <div class="tools"><button data-act="live">Nuevo live</button></div>
   </div>
+  <div class="panel" id="p-club" data-k="club">
+    <div class="head"><span class="ico">💗</span>CLUB DE FANS<span class="sub">ESTE LIVE</span></div>
+    <div class="tag alt-title">💗 TOP CLUB DE FANS · ESTE LIVE</div>
+    <div class="body"></div>
+    <div class="tools"><button data-act="live">Nuevo live</button></div>
+  </div>
 </div>
 <div id="toast"></div>
 <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".5" stop-color="#f6c544"/><stop offset="1" stop-color="#a8740c"/></linearGradient><linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#c9d0db"/><stop offset="1" stop-color="#7d8794"/></linearGradient><linearGradient id="copper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd2a8"/><stop offset=".5" stop-color="#c8773a"/><stop offset="1" stop-color="#7a3e14"/></linearGradient></defs></svg>
@@ -282,6 +298,7 @@ if (ALT) {
   const top = Math.max(1, Math.min(20, +Q.get('top') || CFG.alternarTop));
   CFG.coinsTop = top; if (!Q.get('taps')) CFG.tapsTop = top;
   if (Q.has('titulo')) CFG.alternarTitulo = Q.get('titulo') !== '0';
+  if (Q.has('club')) CFG.club = Q.get('club') !== '0';
 }
 const ESTILO = (Q.get('estilo') || CFG.estilo).toLowerCase();
 const LISTA = ESTILO !== 'panel';
@@ -303,7 +320,7 @@ function dayKey(t) {
 }
 function fresh() {
   const t = NOW();
-  return { v: 1, liveStart: t, last: 0, day: dayKey(t), coins: {}, taps: {}, dayCoins: {}, pend: {}, ids: {} };
+  return { v: 1, liveStart: t, last: 0, day: dayKey(t), coins: {}, taps: {}, dayCoins: {}, club: {}, pend: {}, ids: {} };
 }
 let S = fresh();
 function load() {
@@ -320,7 +337,7 @@ function saveNow() { saveTimer = null; if (!leader) return; try { localStorage.s
 function save() { if (!saveTimer) saveTimer = setTimeout(saveNow, 400); }
 
 /* Live nuevo / día nuevo */
-function newLive(why) { S.coins = {}; S.taps = {}; S.pend = {}; S.liveStart = NOW(); S.last = 0; toast('Ranking del live reiniciado' + (why ? ' (' + why + ')' : '')); }
+function newLive(why) { S.coins = {}; S.taps = {}; S.club = {}; S.pend = {}; S.liveStart = NOW(); S.last = 0; toast('Ranking del live reiniciado' + (why ? ' (' + why + ')' : '')); }
 function newDay() { S.dayCoins = {}; S.day = dayKey(NOW()); }
 function rollover() {
   const t = NOW();
@@ -360,6 +377,8 @@ function who(d) {
       const m = S[k], old = 'id:' + num;
       if (m[old]) { const u = m[old]; delete m[old]; mergeInto(m, handle, u); }
     }
+    const c = S.club || (S.club = {}), oc = 'id:' + num;
+    if (c[oc]) { const u = c[oc]; delete c[oc]; const t = c[handle]; if (!t) c[handle] = u; else { t.n = Math.max(t.n, u.n); t.a = (t.a || 0) + (u.a || 0); } }
     for (const p of Object.values(S.pend)) if (p.uid === 'id:' + num) p.uid = handle;
   }
   const uid = handle || (num && S.ids[num]) || (num ? 'id:' + num : '');
@@ -392,6 +411,31 @@ function addTaps(uid, name, pic, n, real = true) {
   bump(S.taps, uid, name, pic, n, real);
   S.last = S.act = NOW();
   save(); renderSoon();
+}
+
+/* Club de fans: TikFinity manda en cada evento (chat, tap, regalo, entrada…)
+   el nivel de la insignia del club de fans del usuario (teamMemberLevel).
+   Aquí se guarda el nivel más alto visto en este live y cuánto interactuó
+   (para desempatar). Solo lee lo que ya llega de TikFinity. */
+function fanLevel(d) {
+  const src = d.user || {};
+  let lv = +(d.teamMemberLevel ?? src.teamMemberLevel ?? 0) || 0;
+  if (!lv) { const b = (d.userBadges || src.userBadges || []).find(x => x && x.badgeSceneType === 10); if (b) lv = +b.level || 0; }
+  if (!lv) lv = +(d.fansClub?.data?.level ?? src.fansClub?.data?.level ?? d.fanTicket?.level ?? 0) || 0;
+  return lv > 0 && lv < 1000 ? Math.floor(lv) : 0;
+}
+function onClub(d, ev) {
+  const lv = fanLevel(d);
+  if (!lv) return;
+  const { uid, name, pic, real } = who(d);
+  if (!uid) return;
+  if (!S.club) S.club = {};
+  const u = S.club[uid] || (S.club[uid] = { name, pic: '', n: 0, a: 0 });
+  if (name && (real || !cleanName(u.name))) u.name = name;
+  if (pic) u.pic = pic;
+  const up = lv > u.n; u.n = Math.max(u.n, lv);
+  u.a = (u.a || 0) + (ev === 'like' ? (parseInt(d.likeCount || 1, 10) || 1) : ev === 'gift' ? 20 : 3);
+  save(); if (up) renderSoon();
 }
 
 /* Combos: mientras alguien manda una racha de regalos se muestra en vivo
@@ -447,6 +491,7 @@ function withPending(map) {
   }
   return out;
 }
+function topClub(n) { return Object.entries(S.club || {}).sort((a, b) => b[1].n - a[1].n || (b[1].a || 0) - (a[1].a || 0)).slice(0, n).map(([uid, u]) => [uid, { ...u, name: showName(uid, u) }]); }
 function topN(map, n) { return Object.entries(map).sort((a, b) => b[1].n - a[1].n).slice(0, n).map(([uid, u]) => [uid, { ...u, name: showName(uid, u) }]); }
 function avatar(u, extra = '') {
   const style = u.pic ? ` style="background-image:url('${esc(u.pic)}')"` : '';
@@ -455,18 +500,19 @@ function avatar(u, extra = '') {
 }
 const MEDALS = ['🥇', '🥈', '🥉'];
 const PICK = n => `<svg viewBox="0 0 100 110" class="pick"><path d="M50 5C80 5 96 17 96 38C96 64 68 95 50 105C32 95 4 64 4 38C4 17 20 5 50 5Z"/></svg><b>${n}</b>`;
+const fanBadge = n => `<span class="fan-badge"><i>♥</i>Nv. ${n}</span>`;
 function rowsHtml(list, unit) {
   if (LISTA) return list.map(([uid, u], i) =>
     `<div class="row r${i + 1}${flashes.has(uid) ? ' flash' : ''}" data-uid="${esc(uid)}">
        <div class="pos${PUA ? '' : i < 3 ? ' medal' : ''}">${PUA ? PICK(i + 1) : i < 3 ? MEDALS[i] : (i + 1) + '.'}</div>${avatar(u, i === 0 ? '<span class="crown">👑</span>' : '')}
        <div class="txt"><div class="name">${esc(u.name)}</div>
-       <div class="val">${unit ? '<span class="ic-coin"></span>' : '<span class="ic-heart">❤</span>'}${fmt(u.n)}${u.live ? '<span class="live-dot">⏳</span>' : ''}</div></div>
+       <div class="val">${unit === 'club' ? fanBadge(u.n) : unit ? '<span class="ic-coin"></span>' + fmt(u.n) : '<span class="ic-heart">❤</span>' + fmt(u.n)}${u.live ? '<span class="live-dot">⏳</span>' : ''}</div></div>
      </div>`).join('');
   return list.map(([uid, u], i) =>
     `<div class="row r${i + 1}${flashes.has(uid) ? ' flash' : ''}" data-uid="${esc(uid)}">
        <div class="pos">${i + 1}</div>${avatar(u)}
        <div class="name">${esc(u.name)}</div>
-       <div class="val">${fmt(u.n)}${unit ? `<small>${unit}</small>` : ''}${u.live ? '<span class="live-dot">⏳</span>' : ''}</div>
+       <div class="val">${unit === 'club' ? fanBadge(u.n) : fmt(u.n) + (unit ? `<small>${unit}</small>` : '')}${u.live ? '<span class="live-dot">⏳</span>' : ''}</div>
      </div>`).join('');
 }
 let lastHtml = {};
@@ -476,6 +522,8 @@ function render() {
   setBody('p-monedas', coins.length ? `<div class="rows">${rowsHtml(coins, '🪙')}</div>` : `<div class="empty">Sé el primero en apoyar 🎸</div>`);
   const taps = topN(S.taps, CFG.tapsTop);
   setBody('p-taps', taps.length ? `<div class="rows">${rowsHtml(taps, '')}</div>` : `<div class="empty">¡Toca la pantalla! 👆</div>`);
+  const club = topClub(ALT ? CFG.tapsTop : CFG.tapsTop);
+  setBody('p-club', club.length ? `<div class="rows">${rowsHtml(club, 'club')}</div>` : `<div class="empty">Únete al club de fans 💗</div>`);
   const king = topN(withPending(S.dayCoins), 1)[0];
   setBody('p-dia', king
     ? `<div class="king">${avatar(king[1], '<span class="crown">👑</span>')}<div class="txt">${LISTA ? '<span class="tag">TOP DEL DÍA</span>' : ''}<div class="name">${esc(king[1].name)}</div><div class="val">${LISTA ? '<span class="ic-coin"></span>' + fmt(king[1].n) : fmt(king[1].n) + '<small>🪙 hoy</small>'}</div></div></div>`
@@ -489,21 +537,21 @@ let toastTimer;
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 2500); }
 
 /* ── Paneles, posición y escala ─────────────────────────── */
-const PANELS = ['dia', 'monedas', 'taps'];
+const PANELS = ['dia', 'monedas', 'taps', 'club'];
 let POS = JSON.parse(JSON.stringify(PUA ? CFG.posPua : LISTA ? CFG.posLista : CFG.pos));
 try { Object.assign(POS, JSON.parse(localStorage.getItem(POS_KEY)) || {}); } catch (e) {}
 function layout() {
   const stage = $('#stage');
   if (SINGLE) {
     document.body.classList.add('single');
-    const order = VER.map(v => v.startsWith('mon') ? 'monedas' : v.startsWith('tap') ? 'taps' : v.startsWith('d') || v.startsWith('sup') ? 'dia' : '').filter(Boolean);
+    const order = VER.map(v => v.startsWith('mon') ? 'monedas' : v.startsWith('tap') ? 'taps' : v.startsWith('club') || v.startsWith('fan') ? 'club' : v.startsWith('d') || v.startsWith('sup') ? 'dia' : '').filter(Boolean);
     PANELS.forEach(k => $('#p-' + k).classList.toggle('hidden', !order.includes(k)));
     order.forEach(k => stage.appendChild($('#p-' + k)));          // orden de la URL
     const pw = LISTA ? 520 : 420;
     if (ALT) {                                                     // ?ver=monedas,taps&alternar → los dos en el mismo lugar
-      const mt = order.filter(o => o === 'monedas' || o === 'taps');
-      if (mt.length === 2) { const a = $('#p-' + mt[0]), b = $('#p-' + mt[1]);
-        b.style.cssText += `;position:absolute!important;left:5px!important;top:${a.offsetTop}px!important;width:${pw}px`; }
+      const mt = order.filter(o => ALT_KEYS.includes(o));
+      if (mt.length >= 2) { const a = $('#p-' + mt[0]);
+        mt.slice(1).forEach(k => { $('#p-' + k).style.cssText += `;position:absolute!important;left:5px!important;top:${a.offsetTop}px!important;width:${pw}px`; }); }
     }
     stage.style.width = pw + 'px';
     const s = innerWidth / (pw + 20) * CFG.size;
@@ -512,13 +560,14 @@ function layout() {
   } else {
     document.body.classList.add('full');
     if (!CFG.showDayBlock && CFG.coinsDaily) $('#p-dia').classList.add('hidden');
+    if (!ALT || !CFG.club) $('#p-club').classList.add('hidden');   // el club solo aparece dentro de la rotación
     // Achicar sin separar los paneles: se escala cada uno desde su esquina y
     // las distancias verticales se acercan con el mismo factor (ancla = el panel más alto).
     const vis = PANELS.filter(k => !$('#p-' + k).classList.contains('hidden'));
-    const y0 = Math.min(...vis.map(k => POS[k][1]));
+    const y0 = Math.min(...vis.map(k => POS[k === 'club' ? 'monedas' : k][1]));
     PANELS.forEach(k => {
       const p = $('#p-' + k);
-      const pk = ALT && k === 'taps' ? 'monedas' : k;               // al alternar, taps va en el mismo lugar que monedas
+      const pk = k === 'club' || (ALT && k === 'taps') ? 'monedas' : k;   // al alternar, taps y club van en el mismo lugar que monedas
       p.style.transformOrigin = '0 0';
       p.style.transform = altTransform(k);
       p.style.left = (POS[pk][0] + CFG.shiftX) + 'px';
@@ -539,10 +588,11 @@ addEventListener('resize', layout);
 const ALT_DUR = 700;                                   // ms de cada slide
 const ALT_DX = 640;                                    // cuánto se desliza (px del lienzo)
 let altShow = 'monedas';                               // el que se ve ahora
-const altOff = { monedas: 0, taps: -ALT_DX };           // desplazamiento actual de cada uno (px)
+const ALT_KEYS = ['monedas', 'taps', 'club'];           // orden de la rotación
+const altOff = { monedas: 0, taps: -ALT_DX, club: -ALT_DX };   // desplazamiento actual de cada uno (px)
 function altTransform(k) {
   const sc = SINGLE ? 1 : CFG.size;
-  const dx = ALT && (k === 'monedas' || k === 'taps') ? altOff[k] : 0;
+  const dx = ALT && ALT_KEYS.includes(k) ? altOff[k] : 0;
   return (dx ? `translateX(${dx}px) ` : '') + (sc !== 1 ? `scale(${sc})` : '');
 }
 function altApply(k, dx, op, ms) {
@@ -553,10 +603,17 @@ function altApply(k, dx, op, ms) {
   p.style.opacity = op;
   p.classList.toggle('alt-off', op === 0 && !ms);
 }
-function altHasData(k) { return k === 'monedas' ? Object.keys(withPending(CFG.coinsDaily ? S.dayCoins : S.coins)).length > 0 : Object.keys(S.taps).length > 0; }
+function altOn(k) { return SINGLE ? !$('#p-' + k).classList.contains('hidden') : k !== 'club' || CFG.club; }
+function altHasData(k) {
+  if (k === 'monedas') return Object.keys(withPending(CFG.coinsDaily ? S.dayCoins : S.coins)).length > 0;
+  if (k === 'taps') return Object.keys(S.taps).length > 0;
+  return Object.keys(S.club || {}).length > 0;
+}
 function altSwap() {
-  const from = altShow, to = from === 'monedas' ? 'taps' : 'monedas';
-  if (!altHasData(to)) return;                         // si el otro está vacío, se queda el actual
+  const from = altShow, i0 = ALT_KEYS.indexOf(from);
+  let to = null;                                       // el siguiente que tenga datos; los vacíos se saltan
+  for (let j = 1; j < ALT_KEYS.length; j++) { const k = ALT_KEYS[(i0 + j) % ALT_KEYS.length]; if (altOn(k) && altHasData(k)) { to = k; break; } }
+  if (!to) return;                                     // si los demás están vacíos, se queda el actual
   altShow = to;
   altApply(from, -ALT_DX, 0, ALT_DUR);                 // sale hacia la izquierda
   altApply(to, -ALT_DX, 0, 0);                         // el otro espera a la izquierda…
@@ -568,6 +625,7 @@ function altStart() {
   if (!ALT) return;
   altApply('monedas', 0, 1, 0);
   altApply('taps', -ALT_DX, 0, 0);
+  altApply('club', -ALT_DX, 0, 0);
   setInterval(altSwap, CFG.alternar * 1000);
 }
 
@@ -577,7 +635,7 @@ function enableDrag() {
   let drag = null;
   document.querySelectorAll('.panel').forEach(p => p.addEventListener('pointerdown', e => {
     if (e.target.closest('button')) return;
-    const s = innerWidth / 1080, k = ALT && p.dataset.k === 'taps' ? 'monedas' : p.dataset.k;
+    const s = innerWidth / 1080, k = p.dataset.k === 'club' || (ALT && p.dataset.k === 'taps') ? 'monedas' : p.dataset.k;
     drag = { p, k, sx: e.clientX, sy: e.clientY, x: POS[k][0], y: POS[k][1], s };
     p.setPointerCapture(e.pointerId);
   }));
@@ -686,6 +744,7 @@ setInterval(() => {
   if (leader && !DEMO && ws && Date.now() - lastMsg > SILENCE_MS) { console.log('[Ranking] TikFinity sin mensajes, reconectando'); stat.reconn = (stat.reconn || 0) + 1; connect(); }
 }, 5000);
 function handle(ev, d) {
+  try { onClub(d, ev); } catch (e) {}
   if (ev === 'gift') onGift(d);
   else if (ev === 'like') { const w = who(d); addTaps(w.uid, w.name, w.pic, parseInt(d.likeCount || d.count || 1, 10) || 1, w.real); }
   else if (ev === 'chat') onChat(d);
@@ -700,7 +759,7 @@ function startDemo() {
   const combos = {};
   demoTimer = setInterval(() => {
     const nm = names[Math.floor(Math.random() * names.length)];
-    const base = { uniqueId: nm.toLowerCase(), nickname: nm };
+    const base = { uniqueId: nm.toLowerCase(), nickname: nm, teamMemberLevel: [0, 3, 12, 0, 7, 21, 0, 1, 5, 0, 9, 15, 2, 0][names.indexOf(nm)] };
     const r = Math.random();
     if (r < 0.65) handle('like', { ...base, likeCount: 5 + Math.floor(Math.random() * 60) });
     else if (r < 0.97) {

@@ -21,7 +21,7 @@
     cada=15              segundos entre apariciones
     img=URL              imagen del regalo Quiéreme. Si no se pone, se toma sola del primer Quiéreme que llega
                          por TikFinity y se guarda. Mientras no hay ninguna se ve la púa con corazón dibujada.
-    paleta=vapor | rojo | comp   colores: vaporwave (por defecto), rojizos, rojo + turquesa
+    paleta=rojo | vapor | comp   colores: rojizos (por defecto), vaporwave, rojo + turquesa
     msgs=Texto 1|Texto 2   frases (la primera sale siempre, las otras se turnan)
     gracias=0            no agradecer cuando llega un Quiéreme
     fan=Heart Me         nombre exacto del regalo si TikTok lo cambia
@@ -126,13 +126,13 @@ const MSGS = (Q.get('msgs') ? Q.get('msgs').split('|') : [
   'Gracias por <b class="oro">estar aquí</b>',
 ]).map(s => s.trim()).filter(Boolean);
 
-/* PALETAS: ?paleta=vapor (por defecto) | rojo | comp */
+/* PALETAS: ?paleta=rojo (por defecto) | vapor | comp */
 const PALETAS = {
   vapor: { a: '#ff3d8b', b: '#2a0a4a', c: '#6a0dad', borde: ['#7af6ff', '#ff4fd8', '#ff2a4f'], acento: '#7af6ff', glow: '#ff2fa0', halo: '255,47,160', hearts: ['#ff2a4f', '#ff4fd8', '#7af6ff'], sombra: '#ff2fa0' },
   rojo:  { a: '#ff3b3b', b: '#4a0016', c: '#b0002a', borde: ['#ffe0a3', '#ff6a3d', '#e3001b'], acento: '#ffd36b', glow: '#ff2a2a', halo: '255,60,40', hearts: ['#ff2a2a', '#ff7a3d', '#ffd36b'], sombra: '#ff2a2a' },
   comp:  { a: '#ff2d55', b: '#04243a', c: '#006d77', borde: ['#b8fff4', '#2ee6d6', '#ff2d55'], acento: '#4ff0e0', glow: '#ff2d55', halo: '46,230,214', hearts: ['#ff2d55', '#2ee6d6', '#ff2d55'], sombra: '#2ee6d6' },
 };
-const PAL = PALETAS[(Q.get('paleta') || 'vapor').toLowerCase()] || PALETAS.vapor;
+const PAL = PALETAS[(Q.get('paleta') || 'rojo').toLowerCase()] || PALETAS.rojo;
 document.documentElement.style.setProperty('--acento', PAL.acento);
 document.documentElement.style.setProperty('--glow', PAL.glow);
 document.documentElement.style.setProperty('--halo', PAL.halo);

@@ -236,13 +236,13 @@ const CFG = {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis;
   }
 
-  /* Insignia de nivel del club de fans */
+  /* Insignia de nivel del club de fans: colores del Quiéreme de TikTok (corazón coral, borde crema, fondo naranja-amarillo) */
   .fan-badge { display: inline-flex; align-items: center; gap: 4px; padding: 0 9px 0 6px; border-radius: 12px; line-height: 1.25;
-    background: linear-gradient(180deg, var(--red) 0%, var(--red-dk) 100%); border: 2px solid rgba(0,0,0,.85); box-shadow: 0 0 0 1px rgba(246,197,68,.55);
-    color: #fff; font-weight: 900; text-shadow: 0 1px 0 #000; }
-  .fan-badge i { font-style: normal; color: var(--gold-lt); font-size: .85em; }
-  .fan-badge.alto { background: linear-gradient(180deg, #ffd65a 0%, #b8860b 100%); color: #2a1200; text-shadow: none; }
-  .fan-badge.alto i { color: var(--red); }
+    background: linear-gradient(180deg, #ff8a6e 0%, #ff614e 45%, #e64028 100%); border: 2px solid #ffe3b5; box-shadow: 0 0 0 1px rgba(120,20,0,.55), 0 2px 3px rgba(0,0,0,.45);
+    color: #fff; font-weight: 900; text-shadow: 0 1px 0 #a8240f; }
+  .fan-badge i { font-style: normal; color: #ffe3b5; font-size: .85em; }
+  .fan-badge.alto { background: linear-gradient(180deg, #ffd23a 0%, #ffb21a 50%, #ff9e07 100%); color: #d8361f; text-shadow: 0 1px 0 #ffe9a8; }
+  .fan-badge.alto i { color: #ff614e; }
   /* ── Alternar monedas ↔ taps en el mismo lugar ── */
   .alt-title { display: none; }
   body.alt .alt-title { display: table; margin: 0 0 30px; font-size: 20px; padding: 2px 12px; }

@@ -147,7 +147,15 @@ DAY.v = 2;
 function rollDay() { const t = Date.now(); if (!(DAY.act && t - DAY.act <= DAY_GAP_MIN * 60e3) && DAY.day !== dayKey(t)) DAY = { day: dayKey(t), act: 0, coins: {}, v: 2 }; DAY.act = t; }
 function saveDay() { if (Q.has('test') || Q.has('demo')) return; try { localStorage.setItem(DKEY, JSON.stringify(DAY)); } catch (e) {} }
 const isFan = uid => (FANS[uid] || 0) > Date.now();
-const isVip = uid => (DAY.coins[uid] || 0) >= CFG.vipCoins;   // 1000+ monedas hoy: baila siempre y no lo sacan
+const isVip = uid => (DAY.coins[uid] || 0) >= CFG.vipCoins;   // 1000+ monedas hoy: no lo sacan para hacer lugar (mientras tenga actividad)
+/* ACTIVIDAD (2026-12-10, regla de Rodrigo): un bailarín aparece cuando su usuario tiene actividad (regalo, taps, chat, entrar,
+   compartir, seguir) y se va solo tras ?inactivo= minutos (5 por defecto) SIN actividad, sea quien sea (Quiéreme, 1000+ monedas,
+   donador con tanque grande). Los NIVELES siguen guardados; lo que no se guarda es la presencia. */
+const ACTKEY = 'baile_actividad_v1', INACT_MS = num('inactivo', 5) * 60000, NOSAVE = Q.has('test') || Q.has('demo');
+let ACT = {}; try { if (!NOSAVE) ACT = JSON.parse(localStorage.getItem(ACTKEY) || '{}') || {}; } catch (e) {}
+const isActive = uid => Date.now() - (ACT[uid] || 0) < INACT_MS;
+function touch(d) { const uid = (d && (d.uniqueId || d.userId) || '').toString().toLowerCase(); if (uid) ACT[uid] = Date.now(); }
+setInterval(() => { const n = Date.now(); for (const k in ACT) if (n - ACT[k] > 864e5) delete ACT[k]; if (!NOSAVE) try { localStorage.setItem(ACTKEY, JSON.stringify(ACT)); } catch (e) {} }, 10000);
 const isFanGift = (name, id) => CFG.fanGift ? String(name || '').toLowerCase() === CFG.fanGift.toLowerCase()
   : (/heart\s*me|qui[eé]reme/i.test(name || '') || +id === CFG.fanGiftId);
 function hueOf(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15; return (h >>> 0) % 360; }
@@ -400,7 +408,7 @@ function getOrSpawn(uid, name, pic, prio) {
   lastRank = 0;
   return d;
 }
-function leave(d, fast) { if (d.leaving || (isVip(d.uid) && !fast)) return; d.leaving = now() + (fast ? 0 : 1.6); if (!fast) setMove(d, 'saludo', now()); }
+function leave(d, fast) { if (d.leaving || (isVip(d.uid) && !fast && isActive(d.uid))) return; d.leaving = now() + (fast ? 0 : 1.6); if (!fast) setMove(d, 'saludo', now()); }
 
 const capOf = d => d.cap || CFG.guestCap;
 // suma segundos sin pasar del tanque; devuelve lo que sumó
@@ -1005,6 +1013,7 @@ function update(t, dt) {
     const d = dancers[i];
     if (d.drop > 0) { d.drop = Math.max(0, d.drop - dt * 2.2); if (!d.drop) { d.land = t; burst(d.x, zFloor(d.z), 10, 30, 'polvo'); } }
     if (d.leaving) { if (t > d.leaving) { d.alpha -= dt * 3; if (d.alpha <= 0) { burst(d.x, FLOOR - 90 * SC, 14, d.hue, 'chispa'); dancers.splice(i, 1); if (byId.get(d.uid) === d) byId.delete(d.uid); lastRank = 0; } } continue; }
+    if (!isActive(d.uid)) { leave(d); continue; }                    // varios minutos sin actividad: se despide y se va
     d.alpha = Math.min(1, d.alpha + dt * 4);
     if (!d.guest && !isFan(d.uid)) { d.guest = true; d.tag = null; d.tiredAt = d.energy <= 0 ? t : 0; }   // se acabaron sus 15 min de fijo
     if (isFan(d.uid) || isVip(d.uid)) { if (d.energy < capOf(d)) { if (d.energy <= 0) d.tiredAt = 0; d.energy = capOf(d); } }   // Quiéreme: baila sin cansarse todos sus 15 min
@@ -1090,6 +1099,7 @@ function bringVips() {
     if (!isVip(uid) || n >= CFG.vipExtra) continue;
     const d = byId.get(uid);
     if (d && !d.leaving) continue;
+    if (!isActive(uid)) continue;                                    // solo vuelve si está activo en el live
     const nd = getOrSpawn(uid, (DAY.names && DAY.names[uid]) || uid, '', 3); if (!nd) continue;
     addEnergy(nd, capOf(nd)); n++; wake();
   }
@@ -1147,6 +1157,7 @@ function onChat(d) {
   onEmoji(uid, d.nickname || uid, d.profilePictureUrl || '', txt);
 }
 function handle(ev, d) {
+  if (ev !== 'roomUser') touch(d);
   if (ev === 'gift') onGift(d);
   else if (ev === 'like') onLike(d);
   else if (ev === 'chat') onChat(d);

@@ -419,10 +419,26 @@ function addTaps(uid, name, pic, n, real = true) {
    (para desempatar). Solo lee lo que ya llega de TikFinity. */
 function fanLevel(d) {
   const src = d.user || {};
-  let lv = +(d.teamMemberLevel ?? src.teamMemberLevel ?? 0) || 0;
-  if (!lv) { const b = (d.userBadges || src.userBadges || []).find(x => x && x.badgeSceneType === 10); if (b) lv = +b.level || 0; }
-  if (!lv) lv = +(d.fansClub?.data?.level ?? src.fansClub?.data?.level ?? d.fanTicket?.level ?? 0) || 0;
-  return lv > 0 && lv < 1000 ? Math.floor(lv) : 0;
+  const num = v => { const n = parseInt(v, 10); return n > 0 && n < 1000 ? n : 0; };
+  const digits = t => { const m = String(t || '').match(/(?:^|\D)(\d{1,3})(?:\D|$)/); return m ? num(m[1]) : 0; };
+  // 1) campo directo de TikFinity / TikTok-Live-Connector
+  let lv = num(d.teamMemberLevel ?? src.teamMemberLevel) || num(d.fansClubLevel ?? d.fanClubLevel ?? d.fansLevel);
+  // 2) objeto fansClub (formato nuevo de TikTok)
+  for (const o of [d, src, d.userDetails || {}]) {
+    if (lv) break;
+    const fc = o.fansClub || o.fanClub || o.fansClubMember;
+    if (fc) lv = num(fc.data?.level ?? fc.level) || num(Object.values(fc.preferData || {})[0]?.level);
+  }
+  // 3) insignias: la del club de fans (escena 10) o cualquiera que diga "fans"/"club"
+  if (!lv) for (const b of (d.userBadges || src.userBadges || src.badges || [])) {
+    if (!b) continue;
+    const txt = JSON.stringify(b).toLowerCase();
+    const isFan = b.badgeSceneType === 10 || b.sceneType === 10 || /fans?_?club|fansclub|fan_level|fans_level|team_?member|fans_badge|\/fans?_/.test(txt);
+    if (!isFan) continue;
+    lv = num(b.level) || digits(b.text || b.label || b.content || b.str || b.name || b.displayText) || digits((b.url || '').split('/').pop());
+    if (lv) break;
+  }
+  return lv;
 }
 function onClub(d, ev) {
   const lv = fanLevel(d);
@@ -545,6 +561,8 @@ function layout() {
   if (SINGLE) {
     document.body.classList.add('single');
     const order = VER.map(v => v.startsWith('mon') ? 'monedas' : v.startsWith('tap') ? 'taps' : v.startsWith('club') || v.startsWith('fan') ? 'club' : v.startsWith('d') || v.startsWith('sup') ? 'dia' : '').filter(Boolean);
+    // ?ver=monedas,taps con alternar: el club también entra a la rotación (salvo ?club=0)
+    if (ALT && CFG.club && !order.includes('club') && order.filter(o => o === 'monedas' || o === 'taps').length) order.push('club');
     PANELS.forEach(k => $('#p-' + k).classList.toggle('hidden', !order.includes(k)));
     order.forEach(k => stage.appendChild($('#p-' + k)));          // orden de la URL
     const pw = LISTA ? 520 : 420;

@@ -11,11 +11,12 @@
 
    MISMAS REGLAS que la pista actual:
      · Regalo = entras a bailar (el que regala SIEMPRE entra; si está lleno sale el que tiene menos energía).
-     · ❤️ Quiéreme = bailarín fijo 24 h desde su último Quiéreme (ventana móvil, ?fijo= en minutos), siempre presente y sin cansarse. Taps = energía. Emojis en el chat = pasos especiales.
+     · ❤️ Quiéreme = bailarín fijo 24 h desde su último Quiéreme (ventana móvil, ?fijo= en minutos), sin cansarse mientras tenga actividad. Taps = energía. Emojis en el chat = pasos especiales.
      · Niveles por monedas del DÍA (corte a medianoche): 10 bandana · 50 lentes · 200 sombrero · 1000 capa ·
        2500 cadena con púa · 5000 fuego · 10000 aura · 20000 dorado · 50000 leyenda.
      · PERMANENTE por monedas de siempre: bandana 100 · lentes 500 · sombrero 2000 · capa = top 3 histórico (5000+).
-     · 1000+ monedas en el día = no lo sacan nunca y vuelve solo. Regalo de 500+ = fiesta.
+     · 1000+ monedas en el día = no lo sacan para hacer lugar y vuelve solo cuando tiene actividad. Regalo de 500+ = fiesta.
+     · ACTIVIDAD: todos se van tras ?inactivo= minutos (5) sin regalo/taps/chat/entrar/compartir/seguir; los niveles quedan guardados.
      · Usa LOS MISMOS DATOS guardados que la pista actual (monedas del día, Quiéremes y niveles permanentes),
        así puedes cambiar de una a otra sin perder niveles. NO tengas las dos activas a la vez (contarían doble).
      · RESPALDO en OBS: agrega #obspass=TU_CONTRASEÑA al final del enlace.
@@ -1720,7 +1721,7 @@ function getOrSpawn(uid, name, pic, prio) {
   return p;
 }
 function leave(p, fast) {
-  if (p.leaving || (isVip(p.uid) && !fast)) return; p.leaving = true; const d = p.d;
+  if (p.leaving || (isVip(p.uid) && !fast && isHere(p.uid))) return; p.leaving = true; const d = p.d;
   if (!d) { people.delete(p.uid); return; }
   releaseJob(d); d.chute = null; if (d.origin.y > 0) d.origin.y = 0;
   const B = getBounds(), side = d.origin.x < 0 ? -1 : 1;
@@ -1750,6 +1751,7 @@ function brainUpdate(dt, b) {
   if (!fiesta && fixed === null && lastChoreo && tn - lastChoreo > 2) { lastChoreo = tn; choreo.dirty = true; } if (!lastChoreo) lastChoreo = tn;
   for (const p of [...people.values()]) {
     if (p.leaving) continue;
+    if (!isHere(p.uid)) { leave(p); continue; }                                               // varios minutos sin actividad: se despide y se va
     if (!p.guest && !isFan(p.uid)) { p.guest = true; }                                         // se acabaron sus 24 h de Quiéreme
     p.forever = isFan(p.uid) || isVip(p.uid);
     if (p.forever) p.energy = Math.max(p.energy, capOf(p));
@@ -1852,20 +1854,21 @@ function connect() {
 }
 function retry() { clearTimeout(reTimer); reTimer = setTimeout(connect, 5000); }
 setInterval(() => { const t = Date.now(); for (const [k, v] of combos) if (t - v.t > 30000) combos.delete(k); }, 10000);
-// los de 1000+ monedas hoy vuelven solos
+// los de 1000+ monedas hoy vuelven solos, pero SOLO si tienen actividad reciente en el live
 setInterval(() => { const t = Date.now(); if (!(DAY.act && t - DAY.act <= DAY_GAP_MIN * 60e3) && DAY.day !== dayKey(t)) return;
-  for (const uid in DAY.coins) { if (!isVip(uid)) continue; const p = people.get(uid); if (p && !p.leaving) continue;
+  for (const uid in DAY.coins) { if (!isVip(uid) || !isHere(uid)) continue; const p = people.get(uid); if (p && !p.leaving) continue;
     const np = getOrSpawn(uid, (DAY.names && DAY.names[uid]) || uid, '', 3); if (np) addEnergy(np, capOf(np)); } }, 4000);
 // los de Quiéreme (últimas 24 h) SIEMPRE en la pista: se revisa cada 1 minuto (y al abrir)
-/* PRESENCIA (2026-12-08): los de Quiéreme solo están en pantalla mientras están en el live. TikTok avisa cuando alguien ENTRA
-   (evento member) pero NO cuando se va: se da por ido si no hay ninguna señal suya (entrar, chat, taps, regalo, compartir, seguir,
-   lista de top espectadores) en los últimos ?presente= minutos (10 por defecto). Al irse sale caminando; al volver entra solo. */
-const SEENKEY = 'baile3d_presentes_v1', PRES_MS = num('presente', 10) * 60000;
+/* PRESENCIA (2026-12-08, regla general desde 2026-12-10): TODOS (Quiéreme, 1000+ monedas, donadores con tanque grande, invitados)
+   están en pantalla solo mientras tienen ACTIVIDAD: entrar, chat, taps, regalo, compartir, seguir. TikTok no avisa cuando alguien
+   se va: se da por ido tras ?inactivo= minutos (5 por defecto; ?presente= también sirve) sin ninguna señal suya. Al irse sale
+   caminando; al volver a tener actividad entra solo. La lista de top espectadores YA NO cuenta (dejaba a los top fijos). Los niveles
+   permanentes siguen guardados: lo que no se guarda es la presencia. */
+const SEENKEY = 'baile3d_presentes_v1', PRES_MS = num('inactivo', num('presente', 5)) * 60000;
 let SEEN = {}; try { if (!TESTING) SEEN = JSON.parse(localStorage.getItem(SEENKEY) || '{}') || {}; } catch (e) {}
 const isHere = uid => Date.now() - (SEEN[uid] || 0) < PRES_MS;
 function markSeen(ev, d) { const t = Date.now(), uid = (d.uniqueId || d.userId || '').toString().toLowerCase();
-  if (uid) SEEN[uid] = t;
-  if (ev === 'roomUser') for (const v of d.topViewers || []) { const u = v && (v.user || v); const id = u && (u.uniqueId || u.userId); if (id) SEEN[String(id).toLowerCase()] = t; } }
+  if (uid && ev !== 'roomUser') SEEN[uid] = t; }
 function saveSeen() { const n = Date.now(); for (const k in SEEN) if (n - SEEN[k] > 864e5) delete SEEN[k]; if (!TESTING) try { localStorage.setItem(SEENKEY, JSON.stringify(SEEN)); } catch (e) {} }
 function fanIn(uid, name, pic) { const p = people.get(uid); if (p && !p.leaving && p.d) return p;
   const q = QUIE[uid] || {}, np = getOrSpawn(uid, name || q.name || (DAY.names && DAY.names[uid]) || uid, pic || q.pic || '', 2);
@@ -1874,8 +1877,8 @@ function onMember(d) { const uid = (d.uniqueId || d.userId || '').toString().toL
 function checkQuie() { saveQuie(); saveSeen();
   for (const uid in QUIE) { if (!isFan(uid)) continue; const p = people.get(uid);
     if (isHere(uid)) fanIn(uid);
-    else if (p && !p.leaving && !isVip(uid)) leave(p); } }                  // ya no está en el live: se despide y sale caminando
-setTimeout(checkQuie, 3000); setInterval(checkQuie, 60000);
+    else if (p && !p.leaving) leave(p); } }                  // ya no está en el live: se despide y sale caminando
+setTimeout(checkQuie, 3000); setInterval(checkQuie, 60000); setInterval(saveSeen, 10000);
 // si OBS recarga la fuente, la pista sigue (3 min)
 function savePista() { if (TESTING) return; try { localStorage.setItem(SKEY, JSON.stringify({ at: Date.now(), bpm: BPM,
   d: onFloor().map(p => ({ uid: p.uid, name: p.name, guest: p.guest, coins: p.coins, energy: p.energy, cap: p.cap })) })); } catch (e) {} }

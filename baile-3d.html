@@ -9,7 +9,9 @@
    BAILE 3D — la pista de baile EN VIVO con los stickmans 3D (TikFinity).
    Archivo aparte: baile-regalos.html / baile.html / baile-libre.html siguen igual.
 
-   MISMAS REGLAS que la pista actual:
+   ENTRADA (2026-12-10): solo entra quien mandó ❤️ Quiéreme en las últimas 24 h; se queda mientras tenga actividad
+   y se va tras 5 min sin actividad (?inactivo=). ?entrada=libre vuelve a las reglas de abajo (regalos/taps también hacen entrar).
+   Reglas anteriores (con ?entrada=libre):
      · Regalo = entras a bailar (el que regala SIEMPRE entra; si está lleno sale el que tiene menos energía).
      · ❤️ Quiéreme = bailarín fijo 24 h desde su último Quiéreme (ventana móvil, ?fijo= en minutos), sin cansarse mientras tenga actividad. Taps = energía. Emojis en el chat = pasos especiales.
      · Niveles por monedas del DÍA (corte a medianoche): 10 bandana · 50 lentes · 200 sombrero · 1000 capa ·
@@ -1570,6 +1572,7 @@ const CFG = {
   wsUrl: 'ws://localhost:21213/',
   owners: ['rodrigovelizguitar'],
   guests: Q.get('invitados') !== '0',
+  needFan: Q.get('entrada') !== 'libre',                        // 2026-12-10: SOLO entra quien mandó Quiéreme (últimas 24 h); ?entrada=libre = reglas viejas
   fixedMin: num('fijo', 1440),                                   // Quiéreme: 24 h desde el último (ventana móvil, sin reinicio diario)
   energyMax: 7200, secPerCoin: 8, guestCap: num('tanque', 30), giftCapMin: 60,
   tapPct: num('tap', 0.2), tapGap: 0.6, coinPct: 0.25,
@@ -1708,6 +1711,7 @@ function getOrSpawn(uid, name, pic, prio) {
     else if (!p.d && isFan(uid) && !bindDancer(p) && addSlot()) bindDancer(p);           // esperaba lugar y mandó Quiéreme: entra YA
     return p; }
   const fan = isFan(uid);
+  if (CFG.needFan && !fan) return null;                                                   // sin Quiéreme no entra (sus monedas igual suman nivel)
   if (onFloor().length >= dancers.length && !(fan && dancers.length < BASE_N + EXTRA)) {   // Quiéreme con lugar extra disponible: no saca a nadie
     const live = onFloor(), safe = x => !isVip(x.uid) && !isFan(x.uid);                  // a los de Quiéreme nunca se los saca
     const pool = live.filter(x => safe(x) && ((x.energy <= 0 && (prio >= 2 || x.guest)) || (prio >= 2 && x.guest)))
@@ -1721,7 +1725,7 @@ function getOrSpawn(uid, name, pic, prio) {
   return p;
 }
 function leave(p, fast) {
-  if (p.leaving || (isVip(p.uid) && !fast && isHere(p.uid))) return; p.leaving = true; const d = p.d;
+  if (p.leaving || (isVip(p.uid) && !fast && isHere(p.uid) && (!CFG.needFan || isFan(p.uid)))) return; p.leaving = true; const d = p.d;
   if (!d) { people.delete(p.uid); return; }
   releaseJob(d); d.chute = null; if (d.origin.y > 0) d.origin.y = 0;
   const B = getBounds(), side = d.origin.x < 0 ? -1 : 1;
@@ -1751,7 +1755,7 @@ function brainUpdate(dt, b) {
   if (!fiesta && fixed === null && lastChoreo && tn - lastChoreo > 2) { lastChoreo = tn; choreo.dirty = true; } if (!lastChoreo) lastChoreo = tn;
   for (const p of [...people.values()]) {
     if (p.leaving) continue;
-    if (!isHere(p.uid)) { leave(p); continue; }                                               // varios minutos sin actividad: se despide y se va
+    if (!isHere(p.uid) || (CFG.needFan && !isFan(p.uid))) { leave(p); continue; }            // sin actividad unos minutos (o se venció su Quiéreme): se va                                               // varios minutos sin actividad: se despide y se va
     if (!p.guest && !isFan(p.uid)) { p.guest = true; }                                         // se acabaron sus 24 h de Quiéreme
     p.forever = isFan(p.uid) || isVip(p.uid);
     if (p.forever) p.energy = Math.max(p.energy, capOf(p));

@@ -27,10 +27,10 @@
      ranking.html?ver=monedas,dia → varios paneles en columna
      ?demo=1  simula regalos y taps (no toca tu ranking real)
      ?nuevo=90  minutos sin actividad para empezar live nuevo
-     ?taps=5   cuántos puestos de taps mostrar (por defecto 10)
-     ?alternar=15  monedas y taps se turnan en el mismo lugar cada 15 s (es lo normal en el lienzo completo)
-     ?alternar=0   los dos a la vez, uno debajo del otro (como antes)
-     ?club=0       sin el top de CLUB DE FANS en la rotación (por defecto entra si hay datos)
+     ?taps=5   cuántos puestos de taps mostrar (por defecto 7)
+     (normal)      top 3 monedas arriba y top 7 taps abajo, fijos
+     ?alternar=15  monedas y taps se turnan en el mismo lugar cada 15 s
+     ?alternar=15&club=1  suma el top de CLUB DE FANS a la rotación (oculto por defecto)
      ?ver=club     solo el top de club de fans (fuente aparte)
      ?top=14       puestos visibles al alternar  ·  ?titulo=1 con título chico arriba
      ?monedas=live  top de monedas solo de este live (vuelve a mostrar el bloque TOP DEL DÍA)
@@ -53,10 +53,10 @@ const CFG = {
   coinsTop: 3,
   coinsDaily: true,                          // top 3 de monedas = acumulado del DÍA (todos los lives). false = solo este live
   showDayBlock: false,                       // bloque "TOP DEL DÍA" aparte (oculto: con coinsDaily repetiría el #1). ?ver=dia lo muestra igual
-  tapsTop: 15,
-  alternar: 15,                              // monedas y taps en el MISMO lugar, turnándose cada 15 s (slide). 0 = los dos a la vez como antes
+  tapsTop: 7,                                // top 7 de taps (debajo del top 3 de monedas)
+  alternar: 0,                               // 0 = fijo: top 3 monedas arriba y top 7 taps abajo, siempre visibles. ?alternar=15 = se turnan cada 15 s (slide)
   alternarTop: 14,                           // al alternar: cuántos puestos muestra cada uno (top 14)
-  club: true,                                // al alternar: suma el top por NIVEL DE CLUB DE FANS (solo si hay datos). ?club=0 lo quita
+  club: false,                               // top por NIVEL DE CLUB DE FANS (oculto). Solo con ?alternar=15&club=1
   alternarTitulo: false,                     // al alternar: título chico arriba ("TOP MONEDAS · HOY" / "TOP TAPS"). ?titulo=1 lo muestra
   size: 0.765,                               // tamaño de los rankings (0.9 × 0.85: 10% y luego 15% más chico)
   shiftX: 15,                                // mover todo N px a la derecha (en el lienzo 1080×1920)

@@ -8,7 +8,8 @@
   Púa que invita a mandar el regalo "Quiéreme" (Heart Me). Fuente de navegador en OBS, fondo transparente, sin sonido.
 
   CÓMO SE COMPORTA
-    · Aparece cada 15 s (sale sola a los ~7 s) con "Manda tu Quiéreme" y "Gracias por estar aquí".
+    · Aparece cada 15 s con "Manda tu Quiéreme", "Gracias por estar aquí" y la escena TAP TAP
+      (guante blanco tocando un celular), y sale sola a los ~10 s.
     · Cuando alguien manda un Quiéreme (TikFinity) aparece al toque con "¡Gracias, nombre!" (solo el nombre, sin foto).
     · Mientras está escondida no dibuja nada (no gasta).
 
@@ -26,7 +27,8 @@
     gracias=0            no agradecer cuando llega un Quiéreme
     fan=Heart Me         nombre exacto del regalo si TikTok lo cambia
     fijo=1               se queda siempre visible (sin esconderse)
-    tap=0                sin la animación del guante tocando el celular (TAP TAP)
+    tap=0                sin la escena TAP TAP (guante blanco tocando un celular) en la rotación
+    taptxt=TAP TAP       texto de la escena TAP TAP (dos palabras: cada una salta con un toque)
 
   Prueba en el navegador: tecla Q = agradecimiento con el nombre "Prueba" (no inventa donadores). Tecla M = aparecer ahora.
 -->
@@ -97,40 +99,46 @@
   .thanks.pop { animation: pop .5s cubic-bezier(.2,1.5,.4,1) both; }
   @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 
-  /* TAP TAP: guante blanco tocando un celular chiquito (solo transform/opacity; escondido = nada) */
-  .tap { position: absolute; left: 190px; top: 10px; width: 140px; height: 150px; pointer-events: none; z-index: 2; }
-  .agradece .tap, .sintap .tap { display: none; }
-  .cel { position: absolute; left: 22px; top: 30px; width: 58px; height: 101px; transform: rotate(-10deg); }
-  .cel > div { width: 100%; height: 100%; animation: celTap 1.4s ease-in-out infinite; transform-origin: 50% 70%; }
-  .cel svg { width: 100%; height: 100%; display: block; overflow: visible; }
-  .cel .flash { opacity: 0; animation: flash 1.4s linear infinite; }
-  @keyframes celTap { 0%, 10%, 20%, 34%, 44%, 100% { transform: none; } 14%, 38% { transform: scale(.93) rotate(-2deg); } }
-  @keyframes flash { 0%, 12% { opacity: 0; } 14% { opacity: .85; } 24%, 36% { opacity: 0; } 38% { opacity: .85; } 50%, 100% { opacity: 0; } }
-  .guante { position: absolute; left: 17px; top: -51px; width: 96px; height: 139px; transform-origin: 34px 132px;
-    animation: tocar 1.4s cubic-bezier(.4,0,.3,1) infinite; filter: drop-shadow(3px 5px 0 rgba(0,0,0,.45)); }
-  .guante svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  /* ESCENA TAP TAP (parte de la rotación): guante blanco de caricatura tocando un celular. Solo transform/opacity. */
+  .esc { position: absolute; left: 0; top: 0; width: 300px; height: 340px; display: none; pointer-events: none; }
+  .modotap .esc { display: block; animation: escIn .55s cubic-bezier(.2,1.5,.4,1) both; }
+  .modotap .ico, .modotap .halo, .modotap .rot, .modotap .kicker { display: none; }
+  @keyframes escIn { 0% { opacity: 0; transform: scale(.5) rotate(-6deg); } 100% { opacity: 1; transform: none; } }
+  .ecel { position: absolute; left: 102px; top: 34px; width: 96px; height: 168px; transform: rotate(-8deg); }
+  .ecel > div { position: absolute; inset: 0; animation: celTap 1.4s ease-in-out .55s infinite; transform-origin: 50% 50%; }
+  .ecel svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 6px 0 rgba(0,0,0,.5)); }
+  .ecel .flash { opacity: 0; animation: flash 1.4s linear .55s infinite; }
+  .ecel img { position: absolute; left: 20px; top: 52px; width: 56px; height: 62px; object-fit: contain; animation: icoTap 1.4s ease-out .55s infinite; }
+  @keyframes celTap { 0%, 10%, 21%, 34%, 45%, 100% { transform: none; } 14%, 38% { transform: scale(.94) rotate(-1.5deg); } }
+  @keyframes icoTap { 0%, 13%, 30%, 37%, 56%, 100% { transform: scale(1); } 17%, 41% { transform: scale(1.28); } }
+  @keyframes flash { 0%, 12% { opacity: 0; } 14% { opacity: .75; } 26%, 36% { opacity: 0; } 38% { opacity: .75; } 50%, 100% { opacity: 0; } }
+  .eguante { position: absolute; left: 89.7px; top: 107.6px; width: 156px; height: 187px; transform-origin: 60.3px 10.4px;
+    animation: tocar 1.4s cubic-bezier(.4,0,.3,1) .55s infinite; transform: translate(16px,-18px) rotate(222deg); }
+  .eguante svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(-4px 6px 0 rgba(0,0,0,.45)); }
   @keyframes tocar {
-    0%, 4% { transform: translate(10px,-34px) rotate(18deg); }
-    14% { transform: translate(0,0) rotate(18deg) scale(.95,1.04); }
-    26% { transform: translate(8px,-28px) rotate(18deg); }
-    38% { transform: translate(0,0) rotate(18deg) scale(.95,1.04); }
-    52% { transform: translate(12px,-37px) rotate(15deg); }
-    100% { transform: translate(10px,-34px) rotate(18deg); } }
-  .ond { position: absolute; left: 29px; top: 59px; width: 36px; height: 36px; border-radius: 50%; border: 4px solid var(--oro);
-    opacity: 0; animation: onda 1.4s ease-out infinite; box-shadow: 0 0 10px var(--glow); }
-  .ond.o2 { animation-name: onda2; }
-  @keyframes onda { 0%, 13% { opacity: 0; transform: scale(.3); } 14% { opacity: 1; transform: scale(.4); } 40%, 100% { opacity: 0; transform: scale(2.2); } }
-  @keyframes onda2 { 0%, 37% { opacity: 0; transform: scale(.3); } 38% { opacity: 1; transform: scale(.4); } 64%, 100% { opacity: 0; transform: scale(2.2); } }
-  .tt { position: absolute; font-weight: 900; font-size: 30px; font-style: italic; color: var(--oro); opacity: 0; letter-spacing: .02em;
-    text-shadow: 3px 0 0 #2a0008, -3px 0 0 #2a0008, 0 3px 0 #2a0008, 0 -3px 0 #2a0008, 2px 2px 0 #2a0008, -2px 2px 0 #2a0008, 2px -2px 0 #2a0008, -2px -2px 0 #2a0008, 0 5px 0 #000, 0 0 14px var(--glow); }
-  .tt.a { left: -44px; top: -22px; transform: rotate(-12deg); animation: tt1 1.4s ease-out infinite; }
-  .tt.b { left: -14px; top: -52px; transform: rotate(8deg); animation: tt2 1.4s ease-out infinite; }
-  @keyframes tt1 { 0%, 13% { opacity: 0; transform: rotate(-12deg) scale(.3); } 17% { opacity: 1; transform: rotate(-12deg) scale(1.25); } 24%, 70% { opacity: 1; transform: rotate(-12deg) scale(1); } 80%, 100% { opacity: 0; transform: rotate(-12deg) scale(.9); } }
-  @keyframes tt2 { 0%, 37% { opacity: 0; transform: rotate(8deg) scale(.3); } 41% { opacity: 1; transform: rotate(8deg) scale(1.25); } 48%, 70% { opacity: 1; transform: rotate(8deg) scale(1); } 80%, 100% { opacity: 0; transform: rotate(8deg) scale(.9); } }
-  .cor { position: absolute; left: 39px; top: 68px; width: 20px; height: 18px; opacity: 0; animation: subir 1.4s ease-out infinite; }
-  .cor.c2 { animation-name: subir2; }
-  @keyframes subir { 0%, 13% { opacity: 0; transform: translate(0,0) scale(.3); } 16% { opacity: 1; } 50%, 100% { opacity: 0; transform: translate(-34px,-46px) scale(1.2) rotate(-20deg); } }
-  @keyframes subir2 { 0%, 37% { opacity: 0; transform: translate(0,0) scale(.3); } 40% { opacity: 1; } 74%, 100% { opacity: 0; transform: translate(-14px,-58px) scale(1.1) rotate(12deg); } }
+    0%, 4% { transform: translate(16px,-18px) rotate(222deg); }
+    14% { transform: translate(0,0) rotate(222deg) scale(1.04,.94); }
+    26% { transform: translate(13px,-14px) rotate(222deg); }
+    38% { transform: translate(0,0) rotate(222deg) scale(1.04,.94); }
+    54% { transform: translate(19px,-22px) rotate(226deg); }
+    100% { transform: translate(16px,-18px) rotate(222deg); } }
+  .eond { position: absolute; left: 116px; top: 84px; width: 68px; height: 68px; border-radius: 50%; border: 6px solid var(--oro); box-sizing: border-box;
+    opacity: 0; animation: onda 1.4s ease-out .55s infinite; box-shadow: 0 0 14px var(--glow), inset 0 0 10px var(--glow); }
+  .eond.o2 { animation-name: onda2; }
+  @keyframes onda { 0%, 13% { opacity: 0; transform: scale(.3); } 14% { opacity: 1; transform: scale(.4); } 40%, 100% { opacity: 0; transform: scale(2.4); } }
+  @keyframes onda2 { 0%, 37% { opacity: 0; transform: scale(.3); } 38% { opacity: 1; transform: scale(.4); } 64%, 100% { opacity: 0; transform: scale(2.4); } }
+  .ecor { position: absolute; left: 132px; top: 102px; width: 36px; height: 33px; opacity: 0; animation: subir 1.4s ease-out .55s infinite; --dx: -70px; --dy: -60px; }
+  .ecor.c2 { --dx: 66px; --dy: -40px; animation-name: subir2; }
+  .ecor.c3 { --dx: -60px; --dy: 10px; }
+  .ecor.c4 { --dx: 74px; --dy: 16px; animation-name: subir2; }
+  @keyframes subir { 0%, 13% { opacity: 0; transform: translate(0,0) scale(.3); } 17% { opacity: 1; } 55%, 100% { opacity: 0; transform: translate(var(--dx),var(--dy)) scale(1.3) rotate(-18deg); } }
+  @keyframes subir2 { 0%, 37% { opacity: 0; transform: translate(0,0) scale(.3); } 41% { opacity: 1; } 79%, 100% { opacity: 0; transform: translate(var(--dx),var(--dy)) scale(1.3) rotate(16deg); } }
+  .etxt { position: absolute; left: -50px; right: -50px; top: 212px; text-align: center; font-weight: 900; font-size: 66px; font-style: italic; line-height: 1; color: var(--oro); white-space: nowrap;
+    text-shadow: 4px 0 0 #2a0008, -4px 0 0 #2a0008, 0 4px 0 #2a0008, 0 -4px 0 #2a0008, 3px 3px 0 #2a0008, -3px 3px 0 #2a0008, 3px -3px 0 #2a0008, -3px -3px 0 #2a0008, 0 7px 0 #000, 0 0 22px var(--glow); }
+  .etxt span { display: inline-block; animation: golpeT 1.4s cubic-bezier(.2,1.5,.4,1) .55s infinite; }
+  .etxt span + span { color: #fff; animation-name: golpeT2; }
+  @keyframes golpeT { 0%, 12% { transform: scale(1); } 17% { transform: scale(1.32) rotate(-6deg) translateY(-6px); } 30%, 100% { transform: scale(1); } }
+  @keyframes golpeT2 { 0%, 36% { transform: scale(1); } 41% { transform: scale(1.32) rotate(6deg) translateY(-6px); } 54%, 100% { transform: scale(1); } }
 
   .p { position: absolute; left: 0; top: 0; width: 18px; height: 16px; will-change: transform, opacity; pointer-events: none; }
 </style>
@@ -147,14 +155,14 @@
     <div class="brillo"><i></i></div>
     <div class="halo"></div>
     <div class="ico" id="ico"></div>
-    <div class="tap" id="tap">
-      <div class="cel"><div id="cel"></div></div>
-      <i class="ond"></i><i class="ond o2"></i>
-      <img class="cor" alt="" id="cor1"><img class="cor c2" alt="" id="cor2">
-      <div class="guante" id="guante"></div>
-      <b class="tt a">TAP</b><b class="tt b">TAP</b>
-    </div>
     <div class="rot" id="rot"></div>
+    <div class="esc" id="esc">
+      <div class="ecel"><div><span id="ecel"></span><img alt="" id="eico"></div></div>
+      <i class="eond"></i><i class="eond o2"></i>
+      <div class="eguante" id="eguante"></div>
+      <img class="ecor" alt=""><img class="ecor c2" alt=""><img class="ecor c3" alt=""><img class="ecor c4" alt="">
+      <div class="etxt" id="etxt"><span>TAP</span> <span>TAP</span></div>
+    </div>
     <div class="thanks" id="T"><div class="t1">¡GRACIAS!</div><div class="t2" id="nm"></div><div class="t3">Bienvenid@ ❤</div></div>
   </div>
   <div id="fx"></div>
@@ -236,7 +244,8 @@ function setIcon() {
   if (giftImg) {
     ico.className = 'ico real'; ico.innerHTML = '<div><img alt="" referrerpolicy="no-referrer"></div>';
     const im = ico.querySelector('img'); im.onerror = () => { giftImg = ''; setIcon(); }; im.src = giftImg;
-  } else { ico.className = 'ico'; ico.innerHTML = '<div><img alt="" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(PICK_SVG.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')) + '"></div>'; }
+    $('eico').src = giftImg;
+  } else { $('eico').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(PICK_SVG.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')); ico.className = 'ico'; ico.innerHTML = '<div><img alt="" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(PICK_SVG.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')) + '"></div>'; }
 }
 setIcon();
 function setGiftImg(url) {
@@ -287,27 +296,34 @@ function burst(n, big) {
   }
 }
 
-/* ---------- TAP TAP: guante blanco de caricatura tocando un celular chiquito ---------- */
-if (Q.get('tap') === '0') P.classList.add('sintap');
-$('cel').innerHTML = `<svg viewBox="0 0 48 84"><defs>
-  <linearGradient id="pant" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="${PAL.c}"/><stop offset=".6" stop-color="${PAL.b}"/><stop offset="1" stop-color="${PAL.a}"/></linearGradient></defs>
-  <rect x="1.5" y="1.5" width="45" height="81" rx="9" fill="#14090c" stroke="#0b0507" stroke-width="3"/>
-  <rect x="3" y="3" width="42" height="78" rx="8" fill="none" stroke="${PAL.borde[0]}" stroke-opacity=".7" stroke-width="1.5"/>
-  <rect x="5.5" y="9" width="37" height="66" rx="4" fill="url(#pant)"/>
-  <rect class="flash" x="5.5" y="9" width="37" height="66" rx="4" fill="#fff"/>
-  <rect x="18" y="4.5" width="12" height="2.5" rx="1.2" fill="#333"/>
-  <path d="M24 56C16 50 11 45 11 39c0-4.6 3.4-7.8 7.4-7.8 2.8 0 4.9 1.6 5.6 3.6.7-2 2.8-3.6 5.6-3.6 4 0 7.4 3.2 7.4 7.8 0 6-5 11-13 17z" fill="#fff" stroke="#0b0507" stroke-width="2" stroke-linejoin="round"/>
-  <path d="M7 11 l10 0 -10 22z" fill="rgba(255,255,255,.12)"/></svg>`;
-$('guante').innerHTML = `<svg viewBox="0 0 90 130"><g stroke="#0b0507" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-  <ellipse cx="16" cy="66" rx="9" ry="16" transform="rotate(-18 16 66)" fill="#f1f1f6"/>
-  <rect x="12" y="34" width="60" height="58" rx="20" fill="#fff"/>
-  <circle cx="50" cy="90" r="9.5" fill="#f1f1f6"/><circle cx="64" cy="82" r="9" fill="#f1f1f6"/>
-  <path d="M21 72 V113 a11 11 0 0 0 22 0 V72" fill="#fff"/>
-  <path d="M32 48 q2 9 0 16 M44 46 q2 10 0 18 M56 48 q2 9 0 16" fill="none" stroke-width="3"/>
-  <rect x="12" y="20" width="62" height="20" rx="7" fill="#fff"/>
-  <rect x="8" y="10" width="70" height="15" rx="7.5" fill="#f1f1f6"/></g>
-  <ellipse cx="30" cy="50" rx="10" ry="6" fill="rgba(255,255,255,.9)"/></svg>`;
-$('cor1').src = HEART(PAL.hearts[0]); $('cor2').src = HEART(PAL.hearts[2]);
+/* ---------- ESCENA TAP TAP: guante blanco de caricatura (trazado de Fluent Emoji de Microsoft, licencia MIT,
+   convertido en guante con puño y costuras) tocando un celular con el Quiéreme en la pantalla ---------- */
+const TAP = Q.get('tap') !== '0';
+if (Q.get('taptxt')) { const w = Q.get('taptxt').trim().split(/\s+/); $('etxt').innerHTML = ''; w.forEach((t, i) => { const sp = document.createElement('span'); sp.textContent = t; $('etxt').append(sp, ' '); }); }
+$('ecel').innerHTML = `<svg viewBox="0 0 48 84" style="position:absolute;inset:0"><defs>
+  <linearGradient id="pant" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="${PAL.c}"/><stop offset=".6" stop-color="${PAL.b}"/><stop offset="1" stop-color="${PAL.a}"/></linearGradient>
+  <linearGradient id="carc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${PAL.borde[0]}"/><stop offset=".5" stop-color="${PAL.borde[1]}"/><stop offset="1" stop-color="${PAL.borde[2]}"/></linearGradient></defs>
+  <rect x="1" y="1" width="46" height="82" rx="9" fill="#0b0507"/>
+  <rect x="2.4" y="2.4" width="43.2" height="79.2" rx="7.8" fill="#1a0c10" stroke="url(#carc)" stroke-width="1.6"/>
+  <rect x="5" y="8" width="38" height="68" rx="4" fill="url(#pant)"/>
+  <rect class="flash" x="5" y="8" width="38" height="68" rx="4" fill="#fff"/>
+  <rect x="18" y="4" width="12" height="2.2" rx="1.1" fill="#3a2a2e"/>
+  <rect x="19" y="78.4" width="10" height="1.6" rx=".8" fill="#3a2a2e"/>
+  <path d="M6.5 10 l11 0 -11 24z" fill="rgba(255,255,255,.13)"/></svg>`;
+$('eguante').innerHTML = `<svg viewBox="2 0 30 36"><defs><linearGradient id="gw" x1="0" y1="0" x2=".7" y2="1"><stop offset=".45" stop-color="#fff"/><stop offset="1" stop-color="#d9dbe8"/></linearGradient></defs>
+<g stroke="#0b0507" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+<path d="M11.44 24.31C9.71 20.1 5.73 18.47 4.86 17.57 3.98 16.66 3.89 14.97 4.86 13.94 6.12 12.6 7.43 12.94 8.95 13.84 9.47 14.15 11.17 15.28 11.17 15.28V5.03C11.17 2.92 12.43 1.99 13.59 1.99 14.75 1.99 16.16 3.16 16.16 5.03L16.16 9C16.16 9 16.77 7.69 18.56 7.69 20.36 7.69 20.88 9.31 20.88 9.31 20.88 9.31 21.26 8.46 22.93 8.46 24.51 8.46 25.17 10.11 25.17 10.11 25.17 10.11 25.74 9.51 27.15 9.51 28.23 9.51 30.13 11.03 30.13 12.67 30.13 19.76 29.42 29.99 20.03 29.99 17.54 30 13.16 28.53 11.44 24.31Z" fill="url(#gw)"/>
+<path d="M16.2 9V12.6M20.9 9.4V11.8M25.2 10.2V13.4" fill="none" stroke-width="1.1"/>
+<path d="M11.2 15.3Q12.3 16.4 13 18.2" fill="none" stroke-width="1"/>
+<path d="M18 17.2q.7 2.6 0 5.2M21.6 16.6q.8 2.9 0 5.8M25.2 17.2q.7 2.6 0 5.2" fill="none" stroke-width="1"/>
+<g transform="rotate(-18 19.5 28)"><path d="M12 24.6H27Q28.4 24.6 28.7 26L29.6 31Q29.9 32.6 28.3 32.6H10.7Q9.1 32.6 9.4 31L10.3 26Q10.6 24.6 12 24.6Z" fill="#fff"/>
+<path d="M10 28.6H29" fill="none" stroke-width="1"/></g></g>
+<ellipse cx="13" cy="6" rx=".9" ry="2.6" fill="#fff"/></svg>`;
+document.querySelectorAll('.ecor').forEach((im, i) => im.src = HEART(PAL.hearts[i % 3]));
+function tapScene() {
+  if (cur) { const o = cur; o.classList.add('out'); setTimeout(() => o.remove(), 320); cur = null; }
+  P.classList.add('modotap');
+}
 
 /* ---------- CICLO ---------- */
 let visible = false, busy = false, alt = 1, timers = [];
@@ -317,16 +333,18 @@ function show() { if (visible) return; visible = true; P.className = 'panel on';
 function hide() {
   if (CFG.fijo) return invite(true);
   visible = false; P.className = 'panel off';
-  later(() => { if (!visible) { P.className = 'panel'; rot.innerHTML = ''; cur = null; } }, 520);
+  later(() => { if (!visible) { P.className = 'panel'; rot.innerHTML = ''; cur = null; } }, 520);  // también quita la escena TAP TAP
 }
 function invite(again) {
   if (busy) return;
-  clearAll(); P.classList.remove('agradece');
+  clearAll(); P.classList.remove('agradece', 'modotap');
   if (!again) show();
   later(() => burst(10, false), 250);
   say(MSGS[0]);
-  if (MSGS.length > 1) { later(() => say(MSGS[alt]), 3000); alt = alt % (MSGS.length - 1) + 1; }
-  later(hide, MSGS.length > 1 ? 6400 : 4200);
+  let t = 3000;
+  if (MSGS.length > 1) { later(() => say(MSGS[alt]), t); alt = alt % (MSGS.length - 1) + 1; t += 3200; }
+  if (TAP) { later(tapScene, t); t += 3900; } else t += 200;
+  later(hide, t);
 }
 const queue = [];
 function thank(name) {
@@ -336,7 +354,7 @@ function thank(name) {
 function next() {
   const nm = queue.shift();
   if (nm == null) { busy = false; return later(hide, 300); }
-  P.classList.add('agradece'); setName(nm);
+  P.classList.remove('modotap'); P.classList.add('agradece'); setName(nm);
   const T = $('T'); T.classList.remove('pop'); void T.offsetWidth; T.classList.add('pop');
   burst(18, true);
   later(next, 3600);

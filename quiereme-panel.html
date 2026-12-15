@@ -26,6 +26,7 @@
     gracias=0            no agradecer cuando llega un Quiéreme
     fan=Heart Me         nombre exacto del regalo si TikTok lo cambia
     fijo=1               se queda siempre visible (sin esconderse)
+    tap=0                sin la animación del guante tocando el celular (TAP TAP)
 
   Prueba en el navegador: tecla Q = agradecimiento con el nombre "Prueba" (no inventa donadores). Tecla M = aparecer ahora.
 -->
@@ -96,6 +97,41 @@
   .thanks.pop { animation: pop .5s cubic-bezier(.2,1.5,.4,1) both; }
   @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 
+  /* TAP TAP: guante blanco tocando un celular chiquito (solo transform/opacity; escondido = nada) */
+  .tap { position: absolute; left: 190px; top: 10px; width: 140px; height: 150px; pointer-events: none; z-index: 2; }
+  .agradece .tap, .sintap .tap { display: none; }
+  .cel { position: absolute; left: 22px; top: 30px; width: 58px; height: 101px; transform: rotate(-10deg); }
+  .cel > div { width: 100%; height: 100%; animation: celTap 1.4s ease-in-out infinite; transform-origin: 50% 70%; }
+  .cel svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .cel .flash { opacity: 0; animation: flash 1.4s linear infinite; }
+  @keyframes celTap { 0%, 10%, 20%, 34%, 44%, 100% { transform: none; } 14%, 38% { transform: scale(.93) rotate(-2deg); } }
+  @keyframes flash { 0%, 12% { opacity: 0; } 14% { opacity: .85; } 24%, 36% { opacity: 0; } 38% { opacity: .85; } 50%, 100% { opacity: 0; } }
+  .guante { position: absolute; left: 17px; top: -51px; width: 96px; height: 139px; transform-origin: 34px 132px;
+    animation: tocar 1.4s cubic-bezier(.4,0,.3,1) infinite; filter: drop-shadow(3px 5px 0 rgba(0,0,0,.45)); }
+  .guante svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  @keyframes tocar {
+    0%, 4% { transform: translate(10px,-34px) rotate(18deg); }
+    14% { transform: translate(0,0) rotate(18deg) scale(.95,1.04); }
+    26% { transform: translate(8px,-28px) rotate(18deg); }
+    38% { transform: translate(0,0) rotate(18deg) scale(.95,1.04); }
+    52% { transform: translate(12px,-37px) rotate(15deg); }
+    100% { transform: translate(10px,-34px) rotate(18deg); } }
+  .ond { position: absolute; left: 29px; top: 59px; width: 36px; height: 36px; border-radius: 50%; border: 4px solid var(--oro);
+    opacity: 0; animation: onda 1.4s ease-out infinite; box-shadow: 0 0 10px var(--glow); }
+  .ond.o2 { animation-name: onda2; }
+  @keyframes onda { 0%, 13% { opacity: 0; transform: scale(.3); } 14% { opacity: 1; transform: scale(.4); } 40%, 100% { opacity: 0; transform: scale(2.2); } }
+  @keyframes onda2 { 0%, 37% { opacity: 0; transform: scale(.3); } 38% { opacity: 1; transform: scale(.4); } 64%, 100% { opacity: 0; transform: scale(2.2); } }
+  .tt { position: absolute; font-weight: 900; font-size: 30px; font-style: italic; color: var(--oro); opacity: 0; letter-spacing: .02em;
+    text-shadow: 3px 0 0 #2a0008, -3px 0 0 #2a0008, 0 3px 0 #2a0008, 0 -3px 0 #2a0008, 2px 2px 0 #2a0008, -2px 2px 0 #2a0008, 2px -2px 0 #2a0008, -2px -2px 0 #2a0008, 0 5px 0 #000, 0 0 14px var(--glow); }
+  .tt.a { left: -44px; top: -22px; transform: rotate(-12deg); animation: tt1 1.4s ease-out infinite; }
+  .tt.b { left: -14px; top: -52px; transform: rotate(8deg); animation: tt2 1.4s ease-out infinite; }
+  @keyframes tt1 { 0%, 13% { opacity: 0; transform: rotate(-12deg) scale(.3); } 17% { opacity: 1; transform: rotate(-12deg) scale(1.25); } 24%, 70% { opacity: 1; transform: rotate(-12deg) scale(1); } 80%, 100% { opacity: 0; transform: rotate(-12deg) scale(.9); } }
+  @keyframes tt2 { 0%, 37% { opacity: 0; transform: rotate(8deg) scale(.3); } 41% { opacity: 1; transform: rotate(8deg) scale(1.25); } 48%, 70% { opacity: 1; transform: rotate(8deg) scale(1); } 80%, 100% { opacity: 0; transform: rotate(8deg) scale(.9); } }
+  .cor { position: absolute; left: 39px; top: 68px; width: 20px; height: 18px; opacity: 0; animation: subir 1.4s ease-out infinite; }
+  .cor.c2 { animation-name: subir2; }
+  @keyframes subir { 0%, 13% { opacity: 0; transform: translate(0,0) scale(.3); } 16% { opacity: 1; } 50%, 100% { opacity: 0; transform: translate(-34px,-46px) scale(1.2) rotate(-20deg); } }
+  @keyframes subir2 { 0%, 37% { opacity: 0; transform: translate(0,0) scale(.3); } 40% { opacity: 1; } 74%, 100% { opacity: 0; transform: translate(-14px,-58px) scale(1.1) rotate(12deg); } }
+
   .p { position: absolute; left: 0; top: 0; width: 18px; height: 16px; will-change: transform, opacity; pointer-events: none; }
 </style>
 </head>
@@ -111,6 +147,13 @@
     <div class="brillo"><i></i></div>
     <div class="halo"></div>
     <div class="ico" id="ico"></div>
+    <div class="tap" id="tap">
+      <div class="cel"><div id="cel"></div></div>
+      <i class="ond"></i><i class="ond o2"></i>
+      <img class="cor" alt="" id="cor1"><img class="cor c2" alt="" id="cor2">
+      <div class="guante" id="guante"></div>
+      <b class="tt a">TAP</b><b class="tt b">TAP</b>
+    </div>
     <div class="rot" id="rot"></div>
     <div class="thanks" id="T"><div class="t1">¡GRACIAS!</div><div class="t2" id="nm"></div><div class="t3">Bienvenid@ ❤</div></div>
   </div>
@@ -243,6 +286,28 @@ function burst(n, big) {
     ], { duration: 1300 + Math.random() * 700, easing: 'cubic-bezier(.15,.8,.3,1)', delay: Math.random() * 250 }).onfinish = () => p.remove();
   }
 }
+
+/* ---------- TAP TAP: guante blanco de caricatura tocando un celular chiquito ---------- */
+if (Q.get('tap') === '0') P.classList.add('sintap');
+$('cel').innerHTML = `<svg viewBox="0 0 48 84"><defs>
+  <linearGradient id="pant" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="${PAL.c}"/><stop offset=".6" stop-color="${PAL.b}"/><stop offset="1" stop-color="${PAL.a}"/></linearGradient></defs>
+  <rect x="1.5" y="1.5" width="45" height="81" rx="9" fill="#14090c" stroke="#0b0507" stroke-width="3"/>
+  <rect x="3" y="3" width="42" height="78" rx="8" fill="none" stroke="${PAL.borde[0]}" stroke-opacity=".7" stroke-width="1.5"/>
+  <rect x="5.5" y="9" width="37" height="66" rx="4" fill="url(#pant)"/>
+  <rect class="flash" x="5.5" y="9" width="37" height="66" rx="4" fill="#fff"/>
+  <rect x="18" y="4.5" width="12" height="2.5" rx="1.2" fill="#333"/>
+  <path d="M24 56C16 50 11 45 11 39c0-4.6 3.4-7.8 7.4-7.8 2.8 0 4.9 1.6 5.6 3.6.7-2 2.8-3.6 5.6-3.6 4 0 7.4 3.2 7.4 7.8 0 6-5 11-13 17z" fill="#fff" stroke="#0b0507" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M7 11 l10 0 -10 22z" fill="rgba(255,255,255,.12)"/></svg>`;
+$('guante').innerHTML = `<svg viewBox="0 0 90 130"><g stroke="#0b0507" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+  <ellipse cx="16" cy="66" rx="9" ry="16" transform="rotate(-18 16 66)" fill="#f1f1f6"/>
+  <rect x="12" y="34" width="60" height="58" rx="20" fill="#fff"/>
+  <circle cx="50" cy="90" r="9.5" fill="#f1f1f6"/><circle cx="64" cy="82" r="9" fill="#f1f1f6"/>
+  <path d="M21 72 V113 a11 11 0 0 0 22 0 V72" fill="#fff"/>
+  <path d="M32 48 q2 9 0 16 M44 46 q2 10 0 18 M56 48 q2 9 0 16" fill="none" stroke-width="3"/>
+  <rect x="12" y="20" width="62" height="20" rx="7" fill="#fff"/>
+  <rect x="8" y="10" width="70" height="15" rx="7.5" fill="#f1f1f6"/></g>
+  <ellipse cx="30" cy="50" rx="10" ry="6" fill="rgba(255,255,255,.9)"/></svg>`;
+$('cor1').src = HEART(PAL.hearts[0]); $('cor2').src = HEART(PAL.hearts[2]);
 
 /* ---------- CICLO ---------- */
 let visible = false, busy = false, alt = 1, timers = [];

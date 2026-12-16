@@ -1,0 +1,14 @@
+{
+  "name": "pedidos-canciones",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pedidos de canciones desde el chat de TikTok LIVE (TikFinity) a REAPER por ReaStream",
+  "main": "app.mjs",
+  "scripts": { "start": "node app.mjs" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "ws": "^8.18.0",
+    "zod": "^4.1.0"
+  }
+}

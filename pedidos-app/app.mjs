@@ -1,0 +1,204 @@
+// Pedidos de canciones para el live: TikFinity → detector (IA o reglas) → YouTube → ReaStream → REAPER.
+// Panel de control: http://localhost:8787   Overlay para OBS: http://localhost:8787/overlay.html
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { exec } from 'node:child_process';
+import { WebSocket, WebSocketServer } from 'ws';
+import { ReaStreamSender } from './lib/reastream.mjs';
+import { Reproductor } from './lib/reproductor.mjs';
+import { buscar } from './lib/youtube.mjs';
+import { Detector } from './lib/detector.mjs';
+import { Cola } from './lib/cola.mjs';
+
+const AQUI = path.dirname(fileURLToPath(import.meta.url));
+const ARCH_CFG = process.env.PEDIDOS_CONFIG || path.join(AQUI, 'config.json');
+const ARCH_ESTADO = path.join(AQUI, 'estado-cola.json');
+
+// ---------- configuración ----------
+const base = JSON.parse(fs.readFileSync(path.join(AQUI, 'config.ejemplo.json'), 'utf8'));
+if (!fs.existsSync(ARCH_CFG)) {
+  fs.copyFileSync(path.join(AQUI, 'config.ejemplo.json'), ARCH_CFG);
+  console.log('Creé config.json. Pon ahí tu clave de Anthropic (o deja "detector": "reglas") y vuelve a abrir la app.');
+}
+const cfg = { ...base, ...JSON.parse(fs.readFileSync(ARCH_CFG, 'utf8')) };
+cfg.reastream = { ...base.reastream, ...(cfg.reastream || {}) };
+const DUENOS = (cfg.duenos || []).map(s => s.toLowerCase().replace(/^@/, ''));
+const SOMBRERO = (cfg.sombrero || []).map(s => s.toLowerCase());
+
+// ---------- piezas ----------
+let difT = null, wss = null;   // (se usan antes de crear el servidor)
+const avisos = [];
+function aviso(t) { const a = { t: Date.now(), texto: t }; avisos.push(a); if (avisos.length > 40) avisos.shift(); console.log('•', t); difundir(); }
+
+const emisor = new ReaStreamSender({ host: cfg.reastream.host, port: cfg.reastream.puerto, identificador: cfg.reastream.identificador, frecuencia: cfg.reastream.frecuencia });
+const rep = new Reproductor(cfg, emisor);
+const cola = new Cola(cfg, q => buscar(cfg, q));
+try { cola.cargar(JSON.parse(fs.readFileSync(ARCH_ESTADO, 'utf8'))); } catch (e) {}
+const chat = [];   // últimos mensajes para el panel
+
+function registrar(obj) {
+  if (!cfg.registro) return;
+  try {
+    const dir = path.join(AQUI, 'registros'); fs.mkdirSync(dir, { recursive: true });
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    fs.appendFileSync(path.join(dir, `pedidos-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.jsonl`), JSON.stringify({ t: d.toISOString(), ...obj }) + '\n');
+  } catch (e) {}
+}
+
+const detector = new Detector(cfg, (m, busqueda, fuente) => {
+  m.pedido = busqueda;
+  registrar({ tipo: 'pedido', usuario: m.uid, nombre: m.nombre, mensaje: m.texto, busqueda, fuente });
+  const it = cola.agregar(m, busqueda, fuente);
+  if (it) aviso(`🎵 ${m.nombre} pidió: ${busqueda}${fuente === 'ia?' ? ' (no muy segura)' : ''}`);
+}, aviso);
+if (cfg.detector === 'ia' && !cfg.claveAnthropic) aviso('Sin clave de Anthropic en config.json: detecto pedidos con reglas (pon…, toca…, !cancion …)');
+
+cola.on('aviso', aviso);
+let guardarT = null;
+cola.on('cambio', () => {
+  difundir();
+  clearTimeout(guardarT);
+  guardarT = setTimeout(() => { try { fs.writeFileSync(ARCH_ESTADO, JSON.stringify(cola.guardable())); } catch (e) {} }, 500);
+});
+
+let esperaHasta = 0;
+rep.on('empieza', it => aviso(`▶ Sonando: ${it.video.titulo} (pidió ${it.nombre})`));
+rep.on('termina', () => { cola.terminoActual(); esperaHasta = Date.now() + (cfg.pausaEntreCanciones || 0) * 1000; });
+rep.on('error', (it, msg) => { aviso(`✖ No pude reproducir "${it.video?.titulo || it.busqueda}": ${msg}`); registrar({ tipo: 'error', busqueda: it.busqueda, msg }); });
+rep.on('estado', () => difundir());
+
+setInterval(() => {
+  if (cfg.reproduccionAuto && !rep.sonando && !rep.pausado && Date.now() >= esperaHasta) {
+    const it = cola.siguiente();
+    if (it) rep.tocar(it);
+  }
+}, 400);
+
+// ---------- acciones (panel y comandos del chat) ----------
+function accion(a) {
+  switch (a.a) {
+    case 'saltar': rep.saltar(); break;
+    case 'pausa': rep.pausar(true); break;
+    case 'sigue': rep.pausar(false); break;
+    case 'vol': rep.vol = Math.max(0, Math.min(1.5, +a.v || 0)); break;
+    case 'quitar': cola.quitar(+a.id); break;
+    case 'quitarPos': cola.quitarPos(+a.n); break;
+    case 'subir': cola.subir(+a.id); break;
+    case 'editar': cola.editar(+a.id, String(a.q || '')); break;
+    case 'agregar': if (a.q && String(a.q).trim()) cola.agregar({ uid: 'panel-' + Date.now(), nombre: a.nombre || 'Rodrigo', texto: String(a.q) }, String(a.q).trim().slice(0, 120), 'manual'); break;
+    case 'agregarDeChat': { const m = chat.find(x => x.k === a.k); if (m) { registrar({ tipo: 'faltó', usuario: m.uid, mensaje: m.texto, busqueda: a.q || m.texto }); m.pedido = a.q || m.texto; cola.agregar(m, String(a.q || m.texto).slice(0, 120), 'manual'); } break; }
+    case 'falso': { const it = cola.items.find(x => x.id === +a.id); if (it) registrar({ tipo: 'falso', usuario: it.uid, mensaje: it.original, busqueda: it.busqueda, fuente: it.fuente }); cola.quitar(+a.id); break; }
+    case 'auto': cfg.reproduccionAuto = !!a.v; break;
+    case 'detector': cfg.detector = a.v === 'ia' ? 'ia' : 'reglas'; break;
+    case 'vaciar': cola.vaciar(); break;
+  }
+  difundir();
+}
+
+function comando(texto) {
+  const t = texto.trim().toLowerCase();
+  let m;
+  if (/^!(saltar|siguiente|skip|next)\b/.test(t)) accion({ a: 'saltar' });
+  else if (/^!(pausa|pausar|stop)\b/.test(t)) accion({ a: 'pausa' });
+  else if (/^!(sigue|seguir|play|continuar)\b/.test(t)) accion({ a: 'sigue' });
+  else if ((m = t.match(/^!vol(?:umen)?\s+(\d{1,3})/))) accion({ a: 'vol', v: +m[1] / 100 });
+  else if ((m = t.match(/^!quitar\s+(\d{1,2})/))) accion({ a: 'quitarPos', n: +m[1] });
+  else if (/^!borrarcola\b/.test(t)) accion({ a: 'vaciar' });
+  else if ((m = t.match(/^!musica\s+(on|off|si|sí|no)\b/))) accion({ a: 'auto', v: !/off|no/.test(m[1]) });
+  else return false;
+  return true;
+}
+
+// ---------- TikFinity ----------
+let tf = null, tfConectado = false, tfUltimo = 0, tfTimer = null;
+const vistos = new Set();
+let chatK = 1;
+function conectarTikFinity() {
+  clearTimeout(tfTimer);
+  if (tf) { const o = tf; tf = null; o.removeAllListeners(); try { o.terminate(); } catch (e) {} }
+  const ws = tf = new WebSocket(cfg.tikfinity);
+  ws.on('open', () => { tfConectado = true; tfUltimo = Date.now(); aviso('Conectado a TikFinity'); });
+  ws.on('message', raw => {
+    if (tf !== ws) return;
+    tfUltimo = Date.now();
+    const s = raw.toString();
+    if (s.includes('"event":"like"')) return;
+    let msg; try { msg = JSON.parse(s); } catch (e) { return; }
+    const d = msg.data || {};
+    if (d.msgId) { const k = msg.event + '|' + d.msgId + '|' + (d.repeatEnd ?? ''); if (vistos.has(k)) return; vistos.add(k); if (vistos.size > 5000) vistos.clear(); }
+    const uid = (d.uniqueId || '').toLowerCase();
+    const nombre = d.nickname || d.uniqueId || 'anónimo';
+    if (msg.event === 'chat') {
+      const texto = String(d.comment || '').trim();
+      if (!texto) return;
+      const esMod = DUENOS.includes(uid) || d.isModerator === true || d.userIdentity?.isModeratorOfAnchor === true;
+      if (texto.startsWith('!') && esMod && comando(texto)) return;
+      const m = { k: chatK++, uid, nombre, texto, t: Date.now() };
+      chat.push(m); if (chat.length > 60) chat.shift();
+      if (cfg.detectar !== false) detector.mensaje(m);
+      difundir();
+    } else if (msg.event === 'gift') {
+      if (d.repeatEnd === false) return;                    // esperar fin del combo
+      const nombreRegalo = String(d.originalName || d.giftName || d.name || '').toLowerCase();
+      if (SOMBRERO.includes(nombreRegalo)) cola.sombrero(uid, nombre);
+    }
+  });
+  ws.on('close', () => { if (tf !== ws) return; if (tfConectado) aviso('Se perdió la conexión con TikFinity, reintento…'); tfConectado = false; difundir(); tfTimer = setTimeout(conectarTikFinity, 5000); });
+  ws.on('error', () => {});
+}
+setInterval(() => { if (tf && tfConectado && Date.now() - tfUltimo > 90000) conectarTikFinity(); }, 5000);
+conectarTikFinity();
+
+// ---------- panel + overlay ----------
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (p === '/') p = '/panel.html';
+  const f = path.join(AQUI, 'public', path.normalize(p).replace(/^([/\\])+/, ''));
+  if (!f.startsWith(path.join(AQUI, 'public'))) { res.writeHead(403); return res.end(); }
+  fs.readFile(f, (err, data) => {
+    if (err) { res.writeHead(404); return res.end('no existe'); }
+    res.writeHead(200, { 'Content-Type': TIPOS[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    res.end(data);
+  });
+});
+wss = new WebSocketServer({ server });
+wss.on('connection', (ws, req) => {
+  // solo páginas abiertas en esta PC
+  const origen = req.headers.origin || '';
+  if (origen && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origen)) { ws.close(); return; }
+  ws.on('message', raw => { try { accion(JSON.parse(raw)); } catch (e) {} });
+  ws.send(JSON.stringify(estado()));
+});
+
+function estado() {
+  const a = cola.actual;
+  return {
+    actual: a ? { ...a, pos: rep.posicion } : null,
+    items: cola.items, pausado: rep.pausado, vol: rep.vol, auto: !!cfg.reproduccionAuto,
+    detector: detector.modo, hayClave: !!cfg.claveAnthropic, tikfinity: tfConectado,
+    avisos: avisos.slice(-15), chat: chat.slice(-30),
+    ia: { ...detector.usoTokens, costo: detector.costo },
+    creditos: Object.keys(cola.credito).length,
+  };
+}
+function difundir() {
+  if (difT || !wss) return;
+  difT = setTimeout(() => {
+    difT = null;
+    const s = JSON.stringify(estado());
+    for (const c of wss.clients) if (c.readyState === 1) c.send(s);
+  }, 80);
+}
+setInterval(difundir, 1000);
+
+server.listen(cfg.puertoPanel, '127.0.0.1', () => {
+  const url = `http://localhost:${cfg.puertoPanel}/`;
+  console.log(`\nPanel: ${url}\nOverlay para OBS: ${url}overlay.html\nReaStream → ${cfg.reastream.host}:${cfg.reastream.puerto} (identificador "${cfg.reastream.identificador}")\nDetector: ${detector.modo}\n`);
+  if (cfg.abrirPanel && process.platform === 'win32') exec(`start "" "${url}"`);
+});
+
+function salir() { rep.cerrar(); emisor.cerrar(); try { fs.writeFileSync(ARCH_ESTADO, JSON.stringify(cola.guardable())); } catch (e) {} process.exit(0); }
+process.on('SIGINT', salir); process.on('SIGTERM', salir);

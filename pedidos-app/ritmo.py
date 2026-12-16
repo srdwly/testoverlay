@@ -84,7 +84,7 @@ def golpes_bateria(y):
             i += 1
     oenv_b = librosa.onset.onset_strength(y=y, sr=SR, hop_length=HOP)
     tempo = float(np.atleast_1d(librosa.beat.beat_track(onset_envelope=oenv_b, sr=SR, hop_length=HOP)[0])[0])
-    return g["bombo"], g["caja"], fills, tempo
+    return g["bombo"], g["caja"], g["tom"], fills, tempo
 
 
 def energia(est):
@@ -113,9 +113,9 @@ def analizar(est):
     t0 = time.perf_counter()
     bat, separador = separar_bateria(est)
     t_sep = time.perf_counter() - t0
-    bombo, caja, fills, tempo = golpes_bateria(bat)
-    return {"v": 1, "dur": round(est.shape[1] / SR_IN, 2), "tempo": round(tempo, 1), "fps": FPS,
-            "bombo": bombo, "caja": caja, "fills": fills, "energia": energia(est), "brillo": brillo(est),
+    bombo, caja, tom, fills, tempo = golpes_bateria(bat)
+    return {"v": 2, "dur": round(est.shape[1] / SR_IN, 2), "tempo": round(tempo, 1), "fps": FPS,
+            "bombo": bombo, "caja": caja, "tom": tom, "fills": fills, "energia": energia(est), "brillo": brillo(est),
             "separador": separador, "seg_separar": round(t_sep, 2), "seg_total": round(time.perf_counter() - t0, 2)}
 
 

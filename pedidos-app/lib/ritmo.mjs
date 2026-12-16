@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+const VERSION = 2;                  // ritmos guardados con otra versión se vuelven a analizar (v2 agrega los toms)
 const MAX_GUARDADAS = 300;          // ritmos.json no crece sin fin: se olvidan las que hace más tiempo no suenan (~6 MB como mucho)
 
 export class Ritmo {
@@ -25,14 +26,15 @@ export class Ritmo {
 
   // al pedirla el overlay (está sonando) se marca como usada: las que se repiten no se olvidan
   de(id) { const r = this.cache[id]; if (r) r.usada = Date.now(); return r || null; }
-  estadoDe(id) { const r = this.cache[id]; return r ? (r.bombo ? 'listo' : r.estado) : (this.midiendo === id ? 'analizando' : null); }
+  estadoDe(id) { const r = this.cache[id]; if (this.midiendo === id) return 'analizando'; return r ? (r.bombo ? 'listo' : r.estado) : null; }
 
   // Toma el primer pedido sin analizar: la que suena primero, después la cola en orden
   revisar(items) {
     if (!this.listo || this.ocupado) return;
     for (const it of items) {
       if (!it || !it.video?.id || it.ritmoFallo) continue;
-      if (this.cache[it.video.id]) continue;
+      const c = this.cache[it.video.id];
+      if (c && (c.v || 1) >= VERSION) continue;
       return this.analizar(it);
     }
   }

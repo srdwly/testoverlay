@@ -70,7 +70,7 @@ export class Cola extends EventEmitter {
 
   async resolver(it) {
     it.error = '';
-    if (this.modoDe(it.repertorio) === 'lista') { it.estado = 'manual'; it.video = null; return this.cambio(); }   // la tocas tú aparte
+    if (this.modoDe(it.repertorio) === 'lista' && !it.forzarYT) { it.estado = 'manual'; it.video = null; return this.cambio(); }   // la tocas tú aparte
     it.estado = 'buscando';
     const pedida = it.busqueda;
     try {
@@ -162,5 +162,17 @@ export class Cola extends EventEmitter {
     this.cambio();
     return it;
   }
+  // Una de "la pones tú" pasa a Sonando: la tocas con tu backing, la app no pone audio
+  tocarYo(it) {
+    const i = this.items.indexOf(it); if (i < 0) return null;
+    this.items.splice(i, 1);
+    it.manual = true; it.desde = Date.now();
+    this.actual = it;
+    this.historial.push({ videoId: '', titulo: it.busqueda, nombre: it.nombre, t: Date.now() });
+    this.cambio();
+    return it;
+  }
+  // Una de "la pones tú" que prefieres con el audio de la app: se busca en YouTube
+  buscarEnYT(id) { const it = this.items.find(x => x.id === id); if (!it) return; it.forzarYT = true; this.resolver(it); this.cambio(); }
   terminoActual() { this.actual = null; this.cambio(); }
 }

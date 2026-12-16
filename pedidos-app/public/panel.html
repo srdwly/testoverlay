@@ -182,17 +182,19 @@ function pintar() {
   $('auto').checked = S.auto; $('verSonando').checked = S.mostrarSonando; $('usaIA').checked = S.detector === 'ia'; $('usaIA').disabled = !S.hayClave;
   if (!arrastrandoVol) { $('vol').value = Math.round(S.vol * 100); $('volTxt').textContent = Math.round(S.vol * 100) + '%'; }
   const prim = S.items.find(x => x.estado !== 'error');
+  const yo = S.actual && S.actual.manual;          // la está tocando él con su backing
   $('pausa').textContent = S.pausado ? '▶ Seguir' : S.actual ? '⏸ Pausa' : '▶ Reproducir';
-  $('pausa').className = !S.actual && prim && prim.estado === 'lista' ? 'verde' : '';
-  $('saltar').textContent = S.actual ? '⏭ Saltar' : '⏭ Saltar (la toqué yo)';
+  $('pausa').disabled = !!yo;
+  $('pausa').className = !S.actual && prim ? 'verde' : '';
+  $('saltar').textContent = yo ? '⏭ Terminé' : S.actual ? '⏭ Saltar' : '⏭ Saltar (la toqué yo)';
   $('saltar').disabled = !S.actual && !prim;
   const a = S.actual;
-  $('sonando').innerHTML = a ? `<div class="tit">${a.sombrero ? '🎩 ' : ''}${esc(a.video.titulo)}</div>
-    <div class="sub">pidió <b>${esc(a.nombre)}</b> · “${esc(a.original)}” · ${mmss(a.pos)} / ${mmss(a.video.duracion)}</div>` : `<div class="vacio">${!prim ? 'Nada sonando' : prim.estado === 'manual' ? '🎸 La primera de la cola la tocas tú: al terminar, ⏭ Saltar' : '▶ Reproducir toca la primera de la cola con el audio de la app · ⏭ Saltar si la tocaste con tu backing'}</div>`;
+  $('sonando').innerHTML = a ? `<div class="tit">${a.sombrero ? '🎩 ' : ''}${esc(a.video ? a.video.titulo : a.repertorio ? a.repertorio.title + ' · ' + a.repertorio.band : a.busqueda)}</div>
+    <div class="sub">${a.manual ? '🎸 la tocas tú · ' : ''}pidió <b>${esc(a.nombre)}</b> · “${esc(a.original)}” · ${mmss(a.pos)}${a.video ? ' / ' + mmss(a.video.duracion) : ''}</div>` : `<div class="vacio">${!prim ? 'Nada sonando' : prim.estado === 'manual' ? '🎸 La primera la tocas tú: ▶ Reproducir la pone en Sonando (🔎 YT si prefieres el audio de la app)' : '▶ Reproducir toca la primera de la cola con el audio de la app · ⏭ Saltar si la tocaste con tu backing'}</div>`;
   if (Date.now() - tonoLocalT > 1500) { centsAct = a ? a.cents || 0 : 0; }
   $('cents').textContent = (centsAct > 0 ? '+' : '') + centsAct + ' ¢';
-  document.querySelectorAll('.tono button').forEach(b => b.disabled = !a);
-  $('prog').style.width = a && a.video.duracion ? Math.min(100, a.pos / a.video.duracion * 100) + '%' : '0';
+  document.querySelectorAll('.tono button').forEach(b => b.disabled = !a || !!a.manual);
+  $('prog').style.width = a && a.video && a.video.duracion ? Math.min(100, a.pos / a.video.duracion * 100) + '%' : '0';
   $('nCola').textContent = S.items.length ? `(${S.items.length})` : '';
   if (arrastrando == null) $('cola').innerHTML = S.items.length ? S.items.map((it, i) => `<tr class="${it.sombrero ? 'sombrero' : ''}" draggable="true" data-id="${it.id}" data-i="${i}">
     <td class="n" title="Arrastra para cambiar el orden">⠿ ${i + 1}</td>
@@ -202,7 +204,7 @@ function pintar() {
       ${it.repertorio ? `<span class="rep" style="--c:${esc(it.repertorio.color)}">${esc(it.repertorio.label)} ${it.repertorio.num}</span> <b>${esc(it.repertorio.title)}</b> · ${esc(it.repertorio.band)}<br>` : `🔎 ${esc(it.busqueda)}${it.fuente === 'ia?' ? ' <span class="orig">(IA no muy segura)</span>' : ''}<br>`}
       ${it.estado === 'manual' ? '<span class="orig">🎸 la pones tú (no se busca en YouTube)</span>' : it.estado === 'buscando' ? '<span class="orig">buscando…</span>' : it.video ? `<span class="video">▶ <a href="https://www.youtube.com/watch?v=${esc(it.video.id)}" target="_blank">${esc(it.video.titulo)}</a> · ${mmss(it.video.duracion)}</span>` : ''}
       ${it.error ? `<div class="err">✖ ${esc(it.error)}</div>` : ''}</td>
-    <td class="acc">${it.estado === 'manual' ? `<button class="chico verde" title="Ya la toqué: sacar de la cola" onclick="enviar({a:'tocada',id:${it.id}})">✓</button> ` : ''}<span class="flechas" style="display:inline-block;vertical-align:middle"><button class="chico" title="Subir uno" onclick="enviar({a:'mover',id:${it.id},pos:${i - 1}})" ${i ? '' : 'disabled'}>▲</button><button class="chico" title="Bajar uno" onclick="enviar({a:'mover',id:${it.id},pos:${i + 1}})" ${i < S.items.length - 1 ? '' : 'disabled'}>▼</button></span>
+    <td class="acc">${it.estado === 'manual' ? `<button class="chico verde" title="La toco yo ahora: pasa a Sonando (sin audio de la app)" onclick="enviar({a:'tocarYa',id:${it.id}})">🎸 Sonando</button> <button class="chico" title="Prefiero el audio de la app: buscarla en YouTube" onclick="enviar({a:'buscarYT',id:${it.id}})">🔎 YT</button> <button class="chico" title="Ya la toqué: sacar de la cola" onclick="enviar({a:'tocada',id:${it.id}})">✓</button> ` : ''}<span class="flechas" style="display:inline-block;vertical-align:middle"><button class="chico" title="Subir uno" onclick="enviar({a:'mover',id:${it.id},pos:${i - 1}})" ${i ? '' : 'disabled'}>▲</button><button class="chico" title="Bajar uno" onclick="enviar({a:'mover',id:${it.id},pos:${i + 1}})" ${i < S.items.length - 1 ? '' : 'disabled'}>▼</button></span>
       ${it.estado === 'lista' ? `<button class="chico verde" title="Tocar esta ahora con el audio de la app" onclick="enviar({a:'tocarYa',id:${it.id}})">▶</button> ` : ''}<button class="chico" title="Subir al tope" onclick="enviar({a:'subir',id:${it.id}})">⬆</button>
       <button class="chico" title="Corregir búsqueda" onclick="editar(${it.id})">✎</button>
       <button class="chico rojo" title="No era un pedido / quitar" onclick="enviar({a:'falso',id:${it.id}})">✕</button></td></tr>`).join('')

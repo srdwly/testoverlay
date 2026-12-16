@@ -99,17 +99,27 @@ let esperaHasta = 0;
 cfg.reproduccionAuto = cfg.autoAlIniciar === true;
 let enMarcha = false;
 function tocar(it) {
+  if (it.estado !== 'lista' || !cola.items.includes(it)) return false;
+  if (rep.sonando) { rep.detener(false); cola.terminoActual(); }
+  else if (cola.actual) cola.terminoActual();       // terminaba una que tocabas tú
   if (!cola.sacar(it)) return false;
-  if (rep.sonando) rep.detener(false), cola.terminoActual();
   rep.pausado = false;
   it.cents = tonoDe(it); rep.tocar(it);
   if (it.cents) aviso(`🎚 Tono guardado: ${it.cents > 0 ? '+' : ''}${it.cents} centavos`);
   return true;
 }
+// "la pones tú": pasa a Sonando sin audio de la app; ⏭ Terminé la cierra
+function tocarYo(it) {
+  if (rep.sonando) { rep.detener(false); cola.terminoActual(); }
+  else if (cola.actual) cola.terminoActual();
+  if (!cola.tocarYo(it)) return false;
+  aviso(`🎸 Sonando (la tocas tú): ${it.repertorio ? it.repertorio.title : it.busqueda}`);
+  return true;
+}
 function tocarPrimera() {
   const it = cola.primera();
   if (!it) { aviso('La cola está vacía'); return false; }
-  if (it.estado === 'manual') { aviso(`🎸 Te toca tocar a ti: ${it.repertorio ? it.repertorio.title : it.busqueda}. Cuando termines, ✓ o ⏭ Saltar.`); return false; }
+  if (it.estado === 'manual') return tocarYo(it);
   if (it.estado !== 'lista') { aviso(`Todavía estoy buscando "${it.busqueda}" en YouTube…`); return false; }
   return tocar(it);
 }
@@ -139,32 +149,34 @@ rep.on('estado', () => difundir());
 setInterval(() => { if (cfg.precargar !== false) { const p = cola.primera(); rep.precargar(p && p.estado === 'lista' ? p : null); } }, 1000);
 
 setInterval(() => {
-  if (cfg.reproduccionAuto && enMarcha && !rep.sonando && !rep.pausado && Date.now() >= esperaHasta) {
+  if (cfg.reproduccionAuto && enMarcha && !rep.sonando && !cola.actual && !rep.pausado && Date.now() >= esperaHasta) {
     const it = cola.primera();
-    if (!it || it.estado === 'manual') { enMarcha = false; if (it) tocarPrimera(); difundir(); }   // se acabó la cola o te toca a ti
-    else if (it.estado === 'lista') tocar(it);                                                       // (si está buscando, espera)
+    if (!it) { enMarcha = false; difundir(); }                     // se acabó la cola
+    else if (it.estado === 'manual') tocarYo(it);                  // te toca a ti: queda en Sonando hasta que aprietes ⏭ Terminé
+    else if (it.estado === 'lista') tocar(it);                     // (si está buscando, espera)
   }
 }, 400);
 
 // ---------- acciones (panel y comandos del chat) ----------
 function accion(a) {
   switch (a.a) {
-    case 'saltar': if (rep.sonando) rep.saltar(); else saltarPrimera(); break;     // sin nada sonando: la primera la tocaste tú
+    case 'saltar': if (rep.sonando) rep.saltar(); else if (cola.actual) { cola.terminoActual(); esperaHasta = Date.now() + (cfg.pausaEntreCanciones || 0) * 1000; } else saltarPrimera(); break;     // sin nada sonando: la primera la tocaste tú
     case 'pausa': if (rep.sonando) rep.pausar(true); else enMarcha = false; break;
-    case 'sigue': if (rep.sonando) { if (rep.pausado) rep.pausar(false); } else { esperaHasta = 0; enMarcha = tocarPrimera() && cfg.reproduccionAuto; } break;
-    case 'tocarYa': { const it = cola.items.find(x => x.id === +a.id); if (it && tocar(it)) enMarcha = !!cfg.reproduccionAuto; break; }
+    case 'sigue': if (cola.actual && !rep.sonando) break; if (rep.sonando) { if (rep.pausado) rep.pausar(false); } else { esperaHasta = 0; enMarcha = tocarPrimera() && cfg.reproduccionAuto; } break;
+    case 'tocarYa': { const it = cola.items.find(x => x.id === +a.id); if (it && (it.estado === 'manual' ? tocarYo(it) : tocar(it))) enMarcha = !!cfg.reproduccionAuto; break; }
+    case 'buscarYT': cola.buscarEnYT(+a.id); break;
     case 'vol': rep.vol = Math.max(0, Math.min(1.5, +a.v || 0)); break;
     case 'quitar': cola.quitar(+a.id); break;
     case 'quitarPos': cola.quitarPos(+a.n); break;
     case 'subir': cola.subir(+a.id); break;
     case 'mover': cola.mover(+a.id, +a.pos); break;
     case 'editar': cola.editar(+a.id, String(a.q || '')); break;
-    case 'agregar': if (a.q && String(a.q).trim()) cola.agregar({ uid: 'panel-' + Date.now(), nombre: a.nombre || 'Rodrigo', texto: String(a.q) }, String(a.q).trim().slice(0, 120), 'manual'); break;
+    case 'agregar': if (a.q && String(a.q).trim()) pedido({ uid: 'panel-' + Date.now(), nombre: a.nombre || 'Rodrigo', texto: String(a.q) }, String(a.q).trim().slice(0, 120), 'manual'); break;   // "disco 12" también sirve
     case 'agregarDeChat': { const m = chat.find(x => x.k === a.k); if (m) { registrar({ tipo: 'faltó', usuario: m.uid, mensaje: m.texto, busqueda: a.q || m.texto }); m.pedido = a.q || m.texto; cola.agregar(m, String(a.q || m.texto).slice(0, 120), 'manual'); } break; }
     case 'falso': { const it = cola.items.find(x => x.id === +a.id); if (it) registrar({ tipo: 'falso', usuario: it.uid, mensaje: it.original, busqueda: it.busqueda, fuente: it.fuente }); cola.quitar(+a.id); break; }
     case 'auto': cfg.reproduccionAuto = !!a.v; enMarcha = cfg.reproduccionAuto && rep.sonando; break;
     case 'sonando': cfg.mostrarSonando = !!a.v; break;
-    case 'tono': { const it = cola.actual; if (!it) break; const c = Math.max(-300, Math.min(300, Math.round(+a.v || 0))); guardarTono(it, c); rep.cambiarTono(c); break; }
+    case 'tono': { const it = cola.actual; if (!it || it.manual) break; const c = Math.max(-300, Math.min(300, Math.round(+a.v || 0))); guardarTono(it, c); rep.cambiarTono(c); break; }
     case 'detector': cfg.detector = a.v === 'ia' ? 'ia' : 'reglas'; break;
     case 'vaciar': cola.vaciar(); break;
     case 'tocada': cola.tocada(+a.id); break;
@@ -262,7 +274,7 @@ wss.on('connection', (ws, req) => {
 function estado() {
   const a = cola.actual;
   return {
-    actual: a ? { ...a, pos: rep.posicion, cents: a.cents || 0 } : null,
+    actual: a ? { ...a, pos: a.manual ? (Date.now() - a.desde) / 1000 : rep.posicion, cents: a.cents || 0 } : null,
     tonos: Object.fromEntries(cola.items.map(x => [x.id, tonoDe(x)]).filter(x => x[1])),
     items: cola.items, pausado: rep.pausado, enMarcha, vol: rep.vol, auto: !!cfg.reproduccionAuto, mostrarSonando: cfg.mostrarSonando !== false,
     detector: detector.modo, hayClave: !!cfg.claveAnthropic, tikfinity: tfConectado,

@@ -2,7 +2,7 @@
 <html lang="es"><head><meta charset="utf-8"><title>Brasas</title>
 <!-- Overlay para OBS (fuente de navegador 1080x1920): http://localhost:8787/brasas.html
      Partículas de colores de fiesta (RGB que cambia lento) que suben con el volumen de la canción de la app de pedidos.
-     Reacciona SOLO a bombo (chispas + reflector izquierdo), caja (ola + reflector derecho) y fills de toms (erupción).
+     Reacciona SOLO a bombo (chispas + reflector izquierdo), caja y toms del patrón (reflector derecho; la caja también hace una ola) y fills de toms (erupción).
      Opciones: ?retraso=150  ms que se atrasa la animación para calzar con el sonido (súbelo si las chispas se adelantan)
                ?fuerza=1     intensidad general (0.5 = más suave, 1.5 = más fuerte)
                ?alto=1       altura del calor de la base
@@ -44,8 +44,10 @@ function recibir(s) {
 }
 function cargar(id) {
   pedido = Date.now();
-  fetch('/ritmo/' + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).then(d => { if (d && d.bombo && id === idR) R = d; }).catch(() => {});
+  fetch('/ritmo/' + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).then(d => { if (d && d.bombo && id === idR) R = preparar(d); }).catch(() => {});
 }
+// reflector derecho: caja + golpes medios del patrón (en cumbia caen justo entre los bombos, así los dos reflectores se alternan)
+function preparar(d) { d.derecho = [...d.caja, ...(d.tom || [])].sort((a, b) => a - b); return d; }
 function conectar() {
   const ws = new WebSocket(`ws://${location.host}/`);
   ws.onmessage = e => { if (typeof e.data === 'string') try { recibir(JSON.parse(e.data)); } catch (er) {} };
@@ -97,7 +99,7 @@ function dibujar(t, nivel) {
   g.globalAlpha = 1;
   if (REFLECTORES) {
     reflector(90, H - 60, 1, R ? env(R.bombo, t, .18) * nivel : 0, nivel);     // izquierdo, en la base: bombo
-    reflector(W - 90, H - 60, -1, R ? env(R.caja, t, .18) * nivel : 0, nivel); // derecho, en la base: caja
+    reflector(W - 90, H - 60, -1, R ? env(R.derecho || R.caja, t, .18) * nivel : 0, nivel); // derecho, en la base: caja + toms del patrón
   }
 }
 
@@ -132,6 +134,6 @@ function cuadro() {
   dibujar(ahora(), activo);
   requestAnimationFrame(cuadro);
 }
-window.__prueba = { recibir, dibujar, set R(v) { R = v; }, get R() { return R; } };   // para pruebas automáticas
+window.__prueba = { recibir, dibujar, set R(v) { R = v && preparar(v); }, get R() { return R; } };   // para pruebas automáticas
 if (!P.has('sinconexion')) { conectar(); requestAnimationFrame(cuadro); }
 </script></body></html>

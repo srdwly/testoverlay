@@ -12,6 +12,7 @@ import { buscar } from './lib/youtube.mjs';
 import { Detector } from './lib/detector.mjs';
 import { Cola } from './lib/cola.mjs';
 import { Repertorio, cargarRepertorio } from './lib/repertorio.mjs';
+import { Afinacion } from './lib/afinacion.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const ARCH_CFG = process.env.PEDIDOS_CONFIG || path.join(AQUI, 'config.json');
@@ -145,6 +146,11 @@ rep.on('error', (it, msg) => {
   if (/reload|sign in to confirm|challenge|nsig|signature|403/i.test(msg)) aviso('👉 YouTube cambió algo: ejecuta actualizar-yt-dlp.bat y vuelve a abrir la app'); aviso(`✖ No pude reproducir "${it.video?.titulo || it.busqueda}": ${msg}`); registrar({ tipo: 'error', busqueda: it.busqueda, msg }); });
 rep.on('estado', () => difundir());
 
+// Afinación: cada pedido de YouTube se mide mientras espera (uno por vez); el resultado se guarda por video
+const afin = new Afinacion(cfg, AQUI, aviso);
+afin.onCambio = () => difundir();
+setInterval(() => afin.revisar([cola.actual, ...cola.items]), 2000);
+
 // Precarga: la primera de la cola se baja a memoria mientras suena la actual (o mientras esperas para darle ▶)
 setInterval(() => { if (cfg.precargar !== false) { const p = cola.primera(); rep.precargar(p && p.estado === 'lista' ? p : null); } }, 1000);
 
@@ -163,7 +169,11 @@ function accion(a) {
     case 'saltar': if (rep.sonando) rep.saltar(); else if (cola.actual) { cola.terminoActual(); esperaHasta = Date.now() + (cfg.pausaEntreCanciones || 0) * 1000; } else saltarPrimera(); break;     // sin nada sonando: la primera la tocaste tú
     case 'pausa': if (rep.sonando) rep.pausar(true); else enMarcha = false; break;
     case 'sigue': if (cola.actual && !rep.sonando) break; if (rep.sonando) { if (rep.pausado) rep.pausar(false); } else { esperaHasta = 0; enMarcha = tocarPrimera() && cfg.reproduccionAuto; } break;
-    case 'mover': if (rep.sonando) rep.mover(Math.max(-60, Math.min(60, +a.s || 0))); break;
+    case 'tonoDe': {   // guarda el tono de una canción de la cola (p. ej. "→ 440") antes de que suene
+      const it = cola.items.find(x => x.id === +a.id); if (!it) break;
+      guardarTono(it, Math.max(-300, Math.min(300, Math.round(+a.v || 0)))); difundir(); break;
+    }
+    case 'saltarSeg': if (rep.sonando) rep.mover(Math.max(-60, Math.min(60, +a.s || 0))); break;
     case 'tocarYa': { const it = cola.items.find(x => x.id === +a.id); if (it && (it.estado === 'manual' ? tocarYo(it) : tocar(it))) enMarcha = !!cfg.reproduccionAuto; break; }
     case 'buscarYT': cola.buscarEnYT(+a.id); break;
     case 'vol': rep.vol = Math.max(0, Math.min(1.5, +a.v || 0)); break;

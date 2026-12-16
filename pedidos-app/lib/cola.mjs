@@ -1,4 +1,5 @@
-// Cola de pedidos: un pedido activo por persona, Sombrero sube al tope, sin repetir canciones recientes.
+// Cola de pedidos: un pedido activo por persona, Sombrero sube al tope. Una canción puede volver a pedirse
+// cuantas veces quieran, pero en la cola aparece una sola vez a la vez (los que la repiten se suman con +1).
 import { EventEmitter } from 'node:events';
 
 let sigId = 1;
@@ -75,13 +76,9 @@ export class Cola extends EventEmitter {
     try {
       const v = await this.buscar(it.repertorio ? `${it.repertorio.band.split(' / ')[0]} ${it.repertorio.title}` : pedida);
       if (it.busqueda !== pedida || !this.items.includes(it)) return;     // cambió o lo borraron mientras buscaba
-      const min = this.cfg.noRepetirMinutos ?? 60;
-      const otro = this.items.find(x => x !== it && x.video?.id === v.id);
+      const otro = this.items.find(x => x !== it && x.video?.id === v.id);   // ya está en la cola: no se duplica
       if (otro) { this.items.splice(this.items.indexOf(it), 1); this.sumarse(otro, { nombre: it.nombre }, it.uid, it.sombrero); return; }
-      const rep = this.historial.find(h => h.videoId === v.id && Date.now() - h.t < min * 60000)
-        || (this.actual && this.actual.video?.id === v.id);
-      if (rep) { it.estado = 'error'; it.video = v; it.error = 'ya sonó hace poco'; this.borrarLuego(it); }
-      else { it.estado = 'lista'; it.video = v; }
+      it.estado = 'lista'; it.video = v;
     } catch (e) {
       if (it.busqueda !== pedida) return;
       it.estado = 'error'; it.error = e.message || String(e); this.borrarLuego(it);

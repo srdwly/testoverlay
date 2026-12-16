@@ -9,7 +9,7 @@ config.ejemplo.json
 iniciar.bat
 lib/cola.mjs
 lib/detector.mjs
-lib/reastream.mjs
+lib/salida-web.mjs
 lib/repertorio.mjs
 lib/reproductor.mjs
 lib/youtube.mjs

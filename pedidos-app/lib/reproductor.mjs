@@ -1,19 +1,19 @@
 // Reproductor: yt-dlp baja el audio comprimido a la MEMORIA (nunca al disco) → ffmpeg lo decodifica
-// (iguala volumen + cambia el tono) → ReaStream. El tono se puede cambiar mientras suena.
+// (iguala volumen + cambia el tono) → pestaña del panel. El tono se puede cambiar mientras suena.
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import http from 'node:http';
 
-const ADELANTO_S = 0.08;                 // cuánto se adelanta el envío al reloj (colchón para ReaStream)
+const ADELANTO_S = 0.08;                 // cuánto se adelanta el envío al reloj (colchón para la pestaña)
 
 export class Reproductor extends EventEmitter {
   constructor(cfg, emisor) {
     super();
     this.cfg = cfg; this.emisor = emisor;
-    this.sr = cfg.reastream.frecuencia; this.ch = 2;
+    this.sr = cfg.frecuencia; this.ch = 2;
     this.vol = cfg.volumen; this.pausado = false;
     this.actual = null; this.descarga = null;
-    this.reloj = setInterval(() => this.tick(), 5);
+    this.reloj = setInterval(() => this.tick(), 10);
     // ffmpeg lee el audio desde aquí (http local): así su entrada estándar queda libre para cambiar el tono en vivo
     this.srv = http.createServer((req, res) => this.servir(req, res));
     this.srvListo = new Promise(ok => this.srv.listen(0, '127.0.0.1', ok));

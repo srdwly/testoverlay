@@ -13,7 +13,7 @@ export function buscar(cfg, consulta) {
         return { id, duracion: Math.round(+dur) || 0, titulo: titulo || '', canal: canal || '' };
       }).filter(v => v.id && v.id.length === 11);
       const pideMalo = MALOS.test(consulta);   // si la persona pidió "mix" o "en vivo", se le respeta
-      const max = cfg.duracionMaxima;
+      const max = (cfg.minutosMaximos ?? 20) * 60;   // ("duracionMaxima" viejo de config.json ya no se usa)
       const bueno = res.find(v => v.duracion >= 60 && v.duracion <= max && (pideMalo || !MALOS.test(v.titulo)))
         || res.find(v => v.duracion > 0 && v.duracion <= max);
       if (!bueno) return mal(new Error(res.length ? `ninguno dura menos de ${Math.round(max / 60)} min` : 'sin resultados'));

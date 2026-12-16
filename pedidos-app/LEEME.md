@@ -1,6 +1,6 @@
-# Pedidos de canciones (TikFinity → YouTube → REAPER)
+# Pedidos de canciones (TikFinity → YouTube → pestaña de Chrome)
 
-La app lee el chat del live desde TikFinity, detecta quién pide una canción (con IA o con reglas), la busca en YouTube y la reproduce **sin guardarla en el disco**. El audio entra a REAPER por **ReaStream**, así que no hace falta ningún cable virtual nuevo.
+La app lee el chat del live desde TikFinity, detecta quién pide una canción (con IA o con reglas), la busca en YouTube y la reproduce **sin guardarla en el disco**. El audio suena **en la pestaña del panel en Chrome**, así que entra por el mismo ruteo que ya usas para Chrome.
 
 - Panel de control: `http://localhost:8787` (se abre solo)
 - Overlay para OBS: `http://localhost:8787/overlay.html` (fuente de navegador 1080 × 1920)
@@ -25,13 +25,13 @@ La clave queda **solo en tu PC**: `config.json` no se sube al repo. Si alguna ve
 
 Si no pones clave, la app usa reglas: detecta "pon …", "toca …", "ponme …", "quiero escuchar …" y `!cancion …`.
 
-## 3. REAPER
+## 3. Sonido
 
-1. Crea una pista nueva llamada "Pedidos" y agrégale el efecto **ReaStream**.
-2. En ReaStream elige **Receive audio/MIDI** y escribe como identificador `pedidos`.
-3. Manda esa pista a la mezcla que va a OBS, como cualquier otra pista.
-4. La frecuencia del proyecto de REAPER tiene que coincidir con `"frecuencia"` en `config.json` (48000 por defecto). Si tu proyecto está en 44100, cambia ese número.
-5. **Para que la música baje sola cuando hablas:** pon un **ReaComp** en la pista Pedidos, manda tu micrófono a los canales 3/4 de esa pista (envío "Audio: 1/2 → 3/4") y en ReaComp elige **Detector input: Auxiliary input L+R**. Con un umbral de unos −30 dB y ratio 4:1 ya funciona.
+La música suena en la pestaña del panel (`http://localhost:8787/`) en Chrome, por la salida de audio que Chrome ya tiene ruteada.
+
+1. Deja esa pestaña abierta durante el live (puede quedar atrás de otras).
+2. La primera vez que la abres, Chrome pide un clic: aparece el botón **🔊 Clic para activar el sonido**.
+3. Arriba, **🔊 Sonido en esta pestaña** dice dónde suena. Si abres el panel en dos pestañas, desmarca una (si no, sonaría doble). El overlay de OBS nunca reproduce audio.
 
 ## 4. Usarla en el live
 
@@ -73,13 +73,16 @@ Si no pones clave, la app usa reglas: detecta "pon …", "toca …", "ponme …"
 ## 5. Ajustes en `config.json`
 - `loteSegundos` (10) y `loteMaximo` (8): la IA se consulta cuando el mensaje más antiguo lleva 10 s esperando, o antes si ya hay 8 mensajes. Con unos 600 comentarios en 2 horas son unas 300 a 450 consultas, cerca de USD 0,03 por live.
 - `catalogoLocal`: lista de bandas o canciones bolivianas que tu público pide, para que la IA no las "corrija" hacia algo famoso. Ejemplo: `["Los Kjarkas - Llorando se fue", "Azul Azul - La bomba"]`.
-- `volumen` (0.7 = 70 %), `normalizar` (iguala el volumen entre canciones), `duracionMaxima` (en segundos), `noRepetirMinutos`, `colaMaxima`, `sombreroMinutos`.
+- `volumen` (0.7 = 70 %), `normalizar` (iguala el volumen entre canciones), `minutosMaximos` (20 por defecto), `colaMaxima`, `sombreroMinutos`.
 - `sombrero`: nombres del regalo tal como llegan de TikFinity.
 - `registro`: guarda en `registros/` (texto, muy liviano) los pedidos, los falsos positivos y los que faltaron, para poder medir y mejorar la detección.
 
+## Actualizar la app
+Cierra la app y haz doble clic en `actualizar-app.bat`. Baja de GitHub solo los archivos que cambiaron. **No toca** tu `config.json` (con la clave), la cola guardada, los tonos guardados ni los registros.
+
 ## Si algo falla
-- **Una canción no suena o dice "no se pudo reproducir":** YouTube cambió algo. Ejecuta `actualizar-yt-dlp.bat`.
-- **No se oye en REAPER:** revisa que el identificador sea `pedidos` en los dos lados, que el modo sea "Receive" y que la frecuencia coincida.
+- **Una canción no suena o dice "no se pudo reproducir":** YouTube cambió algo. Ejecuta `actualizar-yt-dlp.bat`. Si yt-dlp dice *"You installed yt-dlp with pip"*, se actualiza con `python -m pip install -U "yt-dlp[default]"` (el .bat ya lo intenta).
+- **No se oye:** mira en el panel que diga "🔊 Sonido en esta pestaña" en verde; si sale el botón rojo, haz clic. Revisa también que la pestaña no esté silenciada (clic derecho en la pestaña → "Activar sonido del sitio").
 - **El panel dice "TikFinity ✗":** abre TikFinity y espera unos segundos; la app se reconecta sola.
 
 ## Ojo con los derechos de la música

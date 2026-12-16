@@ -40,6 +40,8 @@
   .avisos div { color: #bbb; font-size: 12.5px; padding: 2px 0; }
   .vacio { color: #777; padding: 8px 0; }
   label { user-select: none; cursor: pointer; }
+  #activar { position: fixed; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center; background: rgba(10,10,14,.82); }
+  #activar button { font-size: 22px; padding: 18px 30px; background: #c0392b; }
 </style>
 </head>
 <body>
@@ -51,7 +53,9 @@
   <span class="pill"><label><input type="checkbox" id="auto"> Reproducir automáticamente</label></span>
   <span class="pill"><label><input type="checkbox" id="usaIA"> Detectar con IA</label></span>
   <span class="pill"><label><input type="checkbox" id="verSonando"> "Sonando" en el overlay</label></span>
+  <span id="audio" class="pill"><label><input type="checkbox" id="oir"> 🔊 Sonido en esta pestaña</label> <span id="audioTxt"></span></span>
 </header>
+<div id="activar"><button>🔊 Clic para activar el sonido</button></div>
 <main>
   <div>
     <section class="sonando">
@@ -99,10 +103,72 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const mmss = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 let ws, S = null, arrastrandoVol = false;
+// ---------- sonido en la pestaña ----------
+// El audio llega por el WebSocket (float32 estéreo intercalado) y lo toca un AudioWorklet con un colchón chico.
+const WORKLET = `
+class Pedidos extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.buf = new Float32Array(sampleRate * 2 * 4); this.r = 0; this.w = 0; this.n = 0; this.listo = false; this.k = 0;
+    this.pre = Math.round(sampleRate * 0.12); this.max = Math.round(sampleRate * 0.6); this.meta = Math.round(sampleRate * 0.2);
+    this.port.onmessage = e => { const f = e.data, L = this.buf.length;
+      for (let i = 0; i < f.length; i++) { this.buf[this.w] = f[i]; this.w = (this.w + 1) % L; }
+      this.n += f.length; if (this.n > L) { this.r = (this.r + this.n - L) % L; this.n = L; } };
+  }
+  process(_, outs) {
+    const L = outs[0][0], R = outs[0][1] || L, T = this.buf.length;
+    let fr = this.n / 2;
+    if (!this.listo && fr >= this.pre) this.listo = true;
+    if (this.listo && fr > this.max) { const sobra = (fr - this.meta) * 2; this.r = (this.r + sobra) % T; this.n -= sobra; fr = this.meta; }   // se fue acumulando: se pone al día
+    for (let i = 0; i < L.length; i++) {
+      if (this.listo && this.n >= 2) { L[i] = this.buf[this.r]; R[i] = this.buf[this.r + 1]; this.r = (this.r + 2) % T; this.n -= 2; }
+      else { L[i] = 0; R[i] = 0; if (this.listo) this.listo = false; }
+    }
+    if (++this.k % 200 === 0) this.port.postMessage(this.n / 2 / sampleRate);
+    return true;
+  }
+}
+registerProcessor('pedidos', Pedidos);`;
+let ctx = null, nodo = null, colchon = 0, preparando = null;
+const quiereOir = () => localStorage.getItem('pedidos_oir') !== '0';
+function prepararAudio() {
+  if (ctx || !quiereOir()) return preparando || Promise.resolve();
+  ctx = new AudioContext({ sampleRate: (S && S.frecuencia) || 48000, latencyHint: 'playback' });
+  ctx.onstatechange = pintarAudio;
+  const c = ctx;
+  return preparando = c.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }))).then(() => {
+    if (ctx !== c) return;
+    nodo = new AudioWorkletNode(c, 'pedidos', { outputChannelCount: [2] });
+    nodo.port.onmessage = e => { colchon = e.data; };
+    nodo.connect(c.destination);
+    pintarAudio();
+  });
+}
+function activar() { if (ctx && ctx.state !== 'running') ctx.resume(); }
+document.addEventListener('pointerdown', activar);
+$('activar').querySelector('button').onclick = activar;
+function pintarAudio() {
+  const on = quiereOir(), corre = ctx && ctx.state === 'running', n = S ? S.oyentes : 0;
+  $('oir').checked = on;
+  $('activar').style.display = on && ctx && !corre ? 'flex' : 'none';
+  $('audio').className = 'pill ' + (!n ? 'mal' : n > 1 ? 'amar' : on && corre ? 'ok' : '');
+  $('audioTxt').textContent = !n ? '· ninguna pestaña tiene sonido' : n > 1 ? `· ¡suena en ${n} pestañas!` : on ? '' : '· suena en otra pestaña';
+}
+$('oir').onchange = e => {
+  localStorage.setItem('pedidos_oir', e.target.checked ? '1' : '0');
+  enviar({ a: 'oir', v: e.target.checked });
+  if (e.target.checked) prepararAudio().then(activar); else if (ctx) { ctx.close(); ctx = nodo = preparando = null; }
+  pintarAudio();
+};
 function enviar(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function conectar() {
   ws = new WebSocket(`ws://${location.host}/`);
-  ws.onmessage = e => { S = JSON.parse(e.data); pintar(); };
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => enviar({ a: 'oir', v: quiereOir() });
+  ws.onmessage = e => {
+    if (typeof e.data !== 'string') { if (nodo) { const f = new Float32Array(e.data); nodo.port.postMessage(f, [f.buffer]); } return; }
+    S = JSON.parse(e.data); prepararAudio(); pintar(); pintarAudio();
+  };
   ws.onclose = () => { $('tf').textContent = 'App cerrada'; $('tf').className = 'pill mal'; setTimeout(conectar, 2000); };
 }
 function pintar() {

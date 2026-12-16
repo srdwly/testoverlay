@@ -1,0 +1,19 @@
+# Archivos de la app que actualiza actualizar-app.bat
+.gitignore
+LEEME.md
+actualizar-app.bat
+actualizar-yt-dlp.bat
+actualizar.mjs
+app.mjs
+config.ejemplo.json
+iniciar.bat
+lib/cola.mjs
+lib/detector.mjs
+lib/salida-web.mjs
+lib/repertorio.mjs
+lib/reproductor.mjs
+lib/youtube.mjs
+package-lock.json
+package.json
+public/overlay.html
+public/panel.html

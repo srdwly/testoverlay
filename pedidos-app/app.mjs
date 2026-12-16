@@ -1,4 +1,4 @@
-// Pedidos de canciones para el live: TikFinity → detector (IA o reglas) → YouTube → ReaStream → REAPER.
+// Pedidos de canciones para el live: TikFinity → detector (IA o reglas) → YouTube → suena en la pestaña del panel en Chrome.
 // Panel de control: http://localhost:8787   Overlay para OBS: http://localhost:8787/overlay.html
 import http from 'node:http';
 import fs from 'node:fs';
@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec, execFile } from 'node:child_process';
 import { WebSocket, WebSocketServer } from 'ws';
-import { ReaStreamSender } from './lib/reastream.mjs';
+import { SalidaWeb } from './lib/salida-web.mjs';
 import { Reproductor } from './lib/reproductor.mjs';
 import { buscar } from './lib/youtube.mjs';
 import { Detector } from './lib/detector.mjs';
@@ -24,7 +24,7 @@ if (!fs.existsSync(ARCH_CFG)) {
   console.log('Creé config.json. Pon ahí tu clave de Anthropic (o deja "detector": "reglas") y vuelve a abrir la app.');
 }
 const cfg = { ...base, ...JSON.parse(fs.readFileSync(ARCH_CFG, 'utf8')) };
-cfg.reastream = { ...base.reastream, ...(cfg.reastream || {}) };
+cfg.frecuencia = cfg.frecuencia || cfg.reastream?.frecuencia || 48000;
 const DUENOS = (cfg.duenos || []).map(s => s.toLowerCase().replace(/^@/, ''));
 const SOMBRERO = (cfg.sombrero || []).map(s => s.toLowerCase());
 
@@ -46,7 +46,7 @@ function guardarTono(it, cents) {
   try { fs.writeFileSync(ARCH_TONO, JSON.stringify(tonos, null, 1)); } catch (e) {}
 }
 
-const emisor = new ReaStreamSender({ host: cfg.reastream.host, port: cfg.reastream.puerto, identificador: cfg.reastream.identificador, frecuencia: cfg.reastream.frecuencia });
+const emisor = new SalidaWeb();   // el audio va por el WebSocket a la pestaña del panel (Chrome lo reproduce)
 const rep = new Reproductor(cfg, emisor);
 const cola = new Cola(cfg, q => buscar(cfg, q));
 try { cola.cargar(JSON.parse(fs.readFileSync(ARCH_ESTADO, 'utf8'))); } catch (e) {}
@@ -213,11 +213,17 @@ const server = http.createServer((req, res) => {
 });
 wss = new WebSocketServer({ server });
 wss.on('error', () => {});   // el error de puerto ocupado ya lo avisa el servidor
+emisor.wss = wss;
 wss.on('connection', (ws, req) => {
   // solo páginas abiertas en esta PC
   const origen = req.headers.origin || '';
   if (origen && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origen)) { ws.close(); return; }
-  ws.on('message', raw => { try { accion(JSON.parse(raw)); } catch (e) {} });
+  ws.on('message', raw => {
+    let a; try { a = JSON.parse(raw); } catch (e) { return; }
+    if (a.a === 'oir') { ws.oye = !!a.v; return difundir(); }   // esta pestaña reproduce el sonido
+    try { accion(a); } catch (e) {}
+  });
+  ws.on('close', () => difundir());
   ws.send(JSON.stringify(estado()));
 });
 
@@ -231,6 +237,7 @@ function estado() {
     avisos: avisos.slice(-15), chat: chat.slice(-30),
     ia: { ...detector.usoTokens, costo: detector.costo },
     creditos: Object.keys(cola.credito).length,
+    oyentes: emisor.oyentes, frecuencia: cfg.frecuencia,
   };
 }
 function difundir() {
@@ -250,9 +257,9 @@ server.on('error', e => {
 });
 server.listen(cfg.puertoPanel, '127.0.0.1', () => {
   const url = `http://localhost:${cfg.puertoPanel}/`;
-  console.log(`\nPanel: ${url}\nOverlay para OBS: ${url}overlay.html\nReaStream → ${cfg.reastream.host}:${cfg.reastream.puerto} (identificador "${cfg.reastream.identificador}")\nDetector: ${detector.modo}\n`);
+  console.log(`\nPanel: ${url}\nOverlay para OBS: ${url}overlay.html\nEl sonido sale por la pestaña del panel (déjala abierta en Chrome)\nDetector: ${detector.modo}\n`);
   if (cfg.abrirPanel && process.platform === 'win32') exec(`start "" "${url}"`);
 });
 
-function salir() { rep.cerrar(); emisor.cerrar(); try { fs.writeFileSync(ARCH_ESTADO, JSON.stringify(cola.guardable())); } catch (e) {} process.exit(0); }
+function salir() { rep.cerrar(); try { fs.writeFileSync(ARCH_ESTADO, JSON.stringify(cola.guardable())); } catch (e) {} process.exit(0); }
 process.on('SIGINT', salir); process.on('SIGTERM', salir);

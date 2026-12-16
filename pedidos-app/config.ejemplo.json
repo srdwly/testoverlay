@@ -16,15 +16,14 @@
   "sombreroPedidoPrevioSeg": 90,
   "sombreroEsperaSeg": 120,
 
-  "reastream": { "host": "127.0.0.1", "puerto": 58710, "identificador": "pedidos", "frecuencia": 48000 },
+  "frecuencia": 48000,
   "volumen": 0.7,
   "normalizar": true,
   "reproduccionAuto": true,
   "mostrarSonando": true,
   "pausaEntreCanciones": 2,
 
-  "duracionMaxima": 420,
-  "noRepetirMinutos": 60,
+  "minutosMaximos": 20,
   "colaMaxima": 30,
   "unPedidoPorPersona": true,
 

@@ -2,7 +2,7 @@
 <html lang="es"><head><meta charset="utf-8"><title>Brasas</title>
 <!-- Overlay para OBS (fuente de navegador 1080x1920): http://localhost:8787/brasas.html
      Partículas de colores de fiesta (RGB que cambia lento) que suben con el volumen de la canción de la app de pedidos.
-     Reacciona SOLO a bombo (reflector izquierdo), toms del patrón (chispas + reflector derecho), caja (reflector derecho + ola) y fills de toms (erupción).
+     Reacciona SOLO a bombo (reflector izquierdo + pulso de la luz de la base), toms del patrón y caja (reflector derecho; la caja también hace una ola) y fills (confeti que revienta).
      Opciones: ?retraso=150  ms que se atrasa la animación para calzar con el sonido (súbelo si las chispas se adelantan)
                ?fuerza=1     intensidad general (0.5 = más suave, 1.5 = más fuerte)
                ?alto=1       altura del calor de la base
@@ -75,12 +75,6 @@ function dibujar(t, nivel) {
     g.beginPath(); g.arc(x, y, 2 + r() * 5 * (1 - ph), 0, 7); g.fill();
   }
   if (R) {
-    // golpes medios (toms del patrón): unas chispas que saltan. Sin toms (ritmo viejo) usa el bombo
-    const CH = R.tom || R.bombo;
-    for (let k = desde(CH, t - .8); k < CH.length && CH[k] <= t; k++) {
-      const tb = CH[k], d = t - tb, r = rng(Math.floor(tb * 1000) + 5);
-      for (let i = 0; i < 4; i++) { const x = r() * W, vy = 500 + r() * 600; g.globalAlpha = (1 - d / .8) * nivel; g.fillStyle = col(1, 1, 75); g.beginPath(); g.arc(x + (r() - .5) * 80 * d, H - vy * d + 400 * d * d, 4, 0, 7); g.fill(); }
-    }
     // caja: ola roja que sube desde la base
     for (let k = desde(R.caja, t - .5); k < R.caja.length && R.caja[k] <= t; k++) {
       const d = t - R.caja[k], q = (1 - d / .5) * nivel;

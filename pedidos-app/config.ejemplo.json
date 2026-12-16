@@ -20,6 +20,7 @@
   "volumen": 0.7,
   "normalizar": true,
   "reproduccionAuto": true,
+  "mostrarSonando": true,
   "pausaEntreCanciones": 2,
 
   "duracionMaxima": 420,

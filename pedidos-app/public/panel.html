@@ -48,6 +48,7 @@
   <span id="ia" class="pill">IA: $0.000</span>
   <span class="pill"><label><input type="checkbox" id="auto"> Reproducir automáticamente</label></span>
   <span class="pill"><label><input type="checkbox" id="usaIA"> Detectar con IA</label></span>
+  <span class="pill"><label><input type="checkbox" id="verSonando"> "Sonando" en el overlay</label></span>
 </header>
 <main>
   <div>
@@ -97,7 +98,7 @@ function pintar() {
   $('tf').textContent = S.tikfinity ? 'TikFinity ✓' : 'TikFinity ✗'; $('tf').className = 'pill ' + (S.tikfinity ? 'ok' : 'mal');
   $('det').textContent = S.detector === 'ia' ? 'Detector: IA (Haiku)' : 'Detector: reglas'; $('det').className = 'pill ' + (S.detector === 'ia' ? 'ok' : 'amar');
   $('ia').textContent = `IA: ${S.ia.llamadas} consultas · $${S.ia.costo.toFixed(3)}`;
-  $('auto').checked = S.auto; $('usaIA').checked = S.detector === 'ia'; $('usaIA').disabled = !S.hayClave;
+  $('auto').checked = S.auto; $('verSonando').checked = S.mostrarSonando; $('usaIA').checked = S.detector === 'ia'; $('usaIA').disabled = !S.hayClave;
   if (!arrastrandoVol) { $('vol').value = Math.round(S.vol * 100); $('volTxt').textContent = Math.round(S.vol * 100) + '%'; }
   $('pausa').textContent = S.pausado ? '▶ Seguir' : '⏸ Pausa';
   const a = S.actual;
@@ -127,6 +128,7 @@ $('saltar').onclick = () => enviar({ a: 'saltar' });
 $('vol').oninput = e => { arrastrandoVol = true; $('volTxt').textContent = e.target.value + '%'; enviar({ a: 'vol', v: e.target.value / 100 }); };
 $('vol').onchange = () => { arrastrandoVol = false; };
 $('auto').onchange = e => enviar({ a: 'auto', v: e.target.checked });
+$('verSonando').onchange = e => enviar({ a: 'sonando', v: e.target.checked });
 $('usaIA').onchange = e => enviar({ a: 'detector', v: e.target.checked ? 'ia' : 'reglas' });
 $('agregar').onclick = () => { const q = $('nuevo').value.trim(); if (q) { enviar({ a: 'agregar', q }); $('nuevo').value = ''; } };
 $('nuevo').onkeydown = e => { if (e.key === 'Enter') $('agregar').click(); };

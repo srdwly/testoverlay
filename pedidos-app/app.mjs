@@ -106,6 +106,7 @@ function accion(a) {
     case 'agregarDeChat': { const m = chat.find(x => x.k === a.k); if (m) { registrar({ tipo: 'faltó', usuario: m.uid, mensaje: m.texto, busqueda: a.q || m.texto }); m.pedido = a.q || m.texto; cola.agregar(m, String(a.q || m.texto).slice(0, 120), 'manual'); } break; }
     case 'falso': { const it = cola.items.find(x => x.id === +a.id); if (it) registrar({ tipo: 'falso', usuario: it.uid, mensaje: it.original, busqueda: it.busqueda, fuente: it.fuente }); cola.quitar(+a.id); break; }
     case 'auto': cfg.reproduccionAuto = !!a.v; break;
+    case 'sonando': cfg.mostrarSonando = !!a.v; break;
     case 'detector': cfg.detector = a.v === 'ia' ? 'ia' : 'reglas'; break;
     case 'vaciar': cola.vaciar(); break;
     case 'tocada': cola.tocada(+a.id); break;
@@ -198,7 +199,7 @@ function estado() {
   const a = cola.actual;
   return {
     actual: a ? { ...a, pos: rep.posicion } : null,
-    items: cola.items, pausado: rep.pausado, vol: rep.vol, auto: !!cfg.reproduccionAuto,
+    items: cola.items, pausado: rep.pausado, vol: rep.vol, auto: !!cfg.reproduccionAuto, mostrarSonando: cfg.mostrarSonando !== false,
     detector: detector.modo, hayClave: !!cfg.claveAnthropic, tikfinity: tfConectado,
     avisos: avisos.slice(-15), chat: chat.slice(-30),
     ia: { ...detector.usoTokens, costo: detector.costo },

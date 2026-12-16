@@ -37,7 +37,7 @@ Si no pones clave, la app usa reglas: detecta "pon …", "toca …", "ponme …"
 
 1. Abre TikFinity como siempre.
 2. Doble clic en `iniciar.bat`. Deja esa ventana abierta: cerrarla apaga la app.
-3. En OBS agrega la fuente de navegador `http://localhost:8787/overlay.html` (1080 × 1920). Usa el mismo lienzo y el mismo ancho de columna que cola-overlay (por defecto en el lugar de su columna de colas). Para moverla usa `?x=335&y=334` (en las unidades de cola-overlay), `?max=6` para la cantidad de filas y `?ancho=96` para el ancho.
+3. En OBS agrega la fuente de navegador `http://localhost:8787/overlay.html` (1080 × 1920). Usa el mismo lienzo y el mismo ancho de columna que cola-overlay (por defecto en el lugar de su columna de colas). Para moverla usa `?x=335&y=334` (en las unidades de cola-overlay), `?max=6` para la cantidad de filas y `?ancho=96` para el ancho. Para ocultar la parte de "Sonando" usa `?sonando=0` o desmarca "Sonando en el overlay" en el panel.
 
 ### En el panel
 - ✕ quita un pedido (y lo anota como falso positivo para mejorar después).

@@ -54,6 +54,14 @@ La música suena en la pestaña del panel (`http://localhost:8787/`) en Chrome, 
 - El tono cambia **mientras suena**, sin cortar la canción (se oye en aprox. 1 segundo). Esto usa el filtro *rubberband* de ffmpeg, que viene en la versión que instala `winget install Gyan.FFmpeg`. Si tu ffmpeg no lo trae, el cambio igual funciona, pero con un corte cortito.
 - El ajuste **se guarda por canción** (`ajustes-tono.json`): la próxima vez que la pidan, suena ya afinada. En la cola aparece "🎚 +32 ¢ guardado".
 
+### Brasas (overlay que sigue la música)
+- En OBS: fuente de navegador `http://localhost:8787/brasas.html`, 1080×1920. Es transparente y no tapa nada: brasas rojas que suben desde abajo según el volumen, chispas con el **bombo**, una ola roja con la **caja** y una erupción en los **fills de toms**. No reacciona al hi-hat, shakers ni platos.
+- Cada pedido de YouTube se analiza mientras espera en la cola, uno por vez y con prioridad baja (como la afinación). El audio va a la memoria y nunca se guarda: en el disco solo queda `ritmos.json`, con unos 20 KB por canción (golpes y volumen, sin audio). Guarda las últimas 300 canciones.
+- Separa la batería con Demucs, que ya está en `notas-ritmo-demo\.venv` (usa la GPU unos segundos por canción y luego la suelta). Sin Demucs usa librosa, que es más liviano pero menos preciso.
+- Si las chispas se adelantan o se atrasan al sonido: `brasas.html?retraso=150` (en ms; más alto = la animación va más tarde). `?fuerza=0.7` la hace más suave.
+- Las canciones que tocas tú (🎸) no tienen audio que seguir: ahí las brasas se apagan. Las que no alcanzaron a analizarse solo muestran brasas suaves, sin golpes.
+- `"ritmo": false` en config.json lo apaga; `"ritmoMinutos"` (12) es cuánto de cada canción analiza.
+
 ### Repertorio de cola-overlay
 - Al abrir, la app lee las listas de `cola-overlay.html` (DISCO, CUMBIA y las que agregues), desde GitHub Pages o desde la copia local si no hay internet. Se vuelven a leer cada 30 minutos, así que las canciones nuevas que subes al repo entran solas.
 - Si un comentario se parece lo suficiente a una canción del repertorio ("pon ibeliz porfa", "tratando de vivir de ronisch", "disco 12"), se reconoce al toque, sin preguntarle a la IA, con la misma búsqueda tolerante de cola-overlay.

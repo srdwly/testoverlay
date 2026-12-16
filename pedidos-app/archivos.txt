@@ -19,3 +19,6 @@ package-lock.json
 package.json
 public/overlay.html
 public/panel.html
+lib/ritmo.mjs
+ritmo.py
+public/brasas.html

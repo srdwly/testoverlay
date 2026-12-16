@@ -24,6 +24,8 @@
   "pausaEntreCanciones": 2,
 
   "minutosMaximos": 20,
+  "ritmo": true,
+  "ritmoMinutos": 12,
   "colaMaxima": 30,
   "unPedidoPorPersona": true,
 

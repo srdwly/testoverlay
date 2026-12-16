@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Grabador de chat (TikFinity)</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; background: #15161a; color: #eee; margin: 0; padding: 18px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .estado { margin: 8px 0 14px; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 12px; background: #444; margin-right: 8px; }
+  .ok { background: #1f7a3a; } .mal { background: #8a2b2b; }
+  button { font: inherit; padding: 8px 14px; margin: 0 8px 8px 0; border: 0; border-radius: 6px; background: #c0392b; color: #fff; cursor: pointer; }
+  button.gris { background: #555; }
+  #lista { margin-top: 10px; max-height: 70vh; overflow: auto; background: #1d1f25; border-radius: 8px; padding: 8px 12px; }
+  .m { padding: 3px 0; border-bottom: 1px solid #2a2d35; }
+  .m b { color: #f5b041; } .m i { color: #888; font-style: normal; font-size: 12px; margin-right: 6px; }
+  .nota { color: #aaa; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>🎤 Grabador de chat</h1>
+<div class="nota">Déjala abierta en Chrome durante el live (no hace falta en OBS). Guarda cada comentario aunque recargues la página. Al terminar, toca "Descargar".</div>
+<div class="estado">
+  <span id="conn" class="pill mal">Sin conexión a TikFinity</span>
+  <span class="pill">Comentarios: <b id="n">0</b></span>
+  <span class="pill">Desde: <b id="desde">-</b></span>
+</div>
+<button id="bajar">Descargar</button>
+<button id="nuevo" class="gris">Empezar grabación nueva</button>
+<div id="lista"></div>
+
+<script>
+const Q = new URLSearchParams(location.search);
+const WS_URL = Q.get('ws') || 'ws://localhost:21213/';
+const KEY = 'grabarChat_v1';
+let G = { inicio: Date.now(), msgs: [] };
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.msgs)) G = s; } catch (e) {}
+
+const seen = new Set(G.msgs.map(m => m.id).filter(Boolean));
+let saveTimer = null;
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(G)); } catch (e) { console.warn('No se pudo guardar', e); } }, 500); }
+
+const $ = id => document.getElementById(id);
+const hora = t => new Date(t).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function pintar() {
+  $('n').textContent = G.msgs.length;
+  $('desde').textContent = new Date(G.inicio).toLocaleString('es-BO');
+  $('lista').innerHTML = G.msgs.slice(-40).reverse().map(m =>
+    `<div class="m"><i>${hora(m.t)}</i><b>${esc(m.nombre)}</b>: ${esc(m.texto)}</div>`).join('');
+}
+
+function onChat(d) {
+  const texto = (d.comment || '').trim();
+  if (!texto) return;
+  const id = d.msgId ? String(d.msgId) : '';
+  if (id) { if (seen.has(id)) return; seen.add(id); }
+  G.msgs.push({ t: Date.now(), id, usuario: d.uniqueId || '', nombre: d.nickname || d.uniqueId || 'anónimo', texto });
+  save(); pintar();
+}
+
+let ws = null, timer = null, last = Date.now();
+function connect() {
+  clearTimeout(timer);
+  if (ws) { const o = ws; ws = null; o.onclose = o.onmessage = null; try { o.close(); } catch (e) {} }
+  let me;
+  try { me = ws = new WebSocket(WS_URL); } catch (e) { return retry(); }
+  ws.onopen = () => { last = Date.now(); $('conn').textContent = 'Conectado a TikFinity'; $('conn').className = 'pill ok'; };
+  ws.onmessage = ev => {
+    if (ws !== me) return;
+    last = Date.now();
+    let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    if (msg.event === 'chat') onChat(msg.data || {});
+  };
+  ws.onclose = () => { if (ws !== me) return; $('conn').textContent = 'Sin conexión a TikFinity'; $('conn').className = 'pill mal'; retry(); };
+}
+function retry() { clearTimeout(timer); timer = setTimeout(connect, 5000); }
+// conexión abierta pero muda 90 s → reconectar
+setInterval(() => { if (ws && Date.now() - last > 90000) connect(); }, 5000);
+
+function descargar() {
+  const f = new Date(G.inicio), p = n => String(n).padStart(2, '0');
+  const nombre = `chat-${f.getFullYear()}-${p(f.getMonth() + 1)}-${p(f.getDate())}_${p(f.getHours())}${p(f.getMinutes())}.json`;
+  const blob = new Blob([JSON.stringify(G, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$('bajar').onclick = descargar;
+$('nuevo').onclick = () => {
+  if (G.msgs.length && !confirm(`Se borran ${G.msgs.length} comentarios guardados. ¿Ya los descargaste?`)) return;
+  G = { inicio: Date.now(), msgs: [] }; seen.clear(); save(); pintar();
+};
+window.__grabar = { onChat, get G() { return G; } };   // para pruebas
+pintar(); connect();
+</script>
+</body>
+</html>

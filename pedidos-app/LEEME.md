@@ -43,7 +43,7 @@ La música suena en la pestaña del panel (`http://localhost:8787/`) en Chrome, 
 - ✕ quita un pedido (y lo anota como falso positivo para mejorar después).
 - ⬆ sube un pedido al tope. ✎ corrige lo que se busca en YouTube.
 - En la columna del chat, **+ pedido** agrega un mensaje que la IA no detectó.
-- "Reproducir automáticamente" apagado = la cola junta pedidos pero no suena nada (sirve como lista de lo que te piden tocar a ti).
+- **▶ Reproducir:** la app nunca arranca sola desde cero. Cuando no suena nada (al abrirla, o si se acabó la cola), los pedidos se juntan y esperan a que aprietes ▶ Reproducir (o escribas `!play`). Una vez en marcha pasa sola a la siguiente; si se acaba la cola, vuelve a quedar detenida. "Reproducir automáticamente" apagado = se detiene después de cada canción.
 
 ### Tono (afinación)
 - Debajo de "Sonando" están los botones **−5 / −1 / +1 / +5** (en centavos; 100 = un semitono), **432→440** (+32) y **0**.

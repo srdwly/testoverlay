@@ -92,8 +92,11 @@ cola.on('cambio', () => {
 });
 
 let esperaHasta = 0;
+// Solo arranca a mano: si no suena nada (o está en pausa) y llega un pedido, espera a que aprietes ▶ Reproducir.
+// Una vez en marcha, pasa sola a la siguiente mientras haya canciones listas.
+let enMarcha = false;
 rep.on('empieza', it => aviso(`▶ Sonando: ${it.video.titulo} (pidió ${it.nombre})`));
-rep.on('termina', () => { cola.terminoActual(); esperaHasta = Date.now() + (cfg.pausaEntreCanciones || 0) * 1000; });
+rep.on('termina', () => { cola.terminoActual(); if (!cfg.reproduccionAuto) enMarcha = false; esperaHasta = Date.now() + (cfg.pausaEntreCanciones || 0) * 1000; });
 // Avisa si yt-dlp está viejo (YouTube cambia seguido y las versiones viejas dejan de funcionar)
 execFile(cfg.ytdlp, ['--version'], { windowsHide: true }, (e, out) => {
   const v = String(out || '').trim();
@@ -110,8 +113,9 @@ rep.on('error', (it, msg) => {
 rep.on('estado', () => difundir());
 
 setInterval(() => {
-  if (cfg.reproduccionAuto && !rep.sonando && !rep.pausado && Date.now() >= esperaHasta) {
+  if (enMarcha && !rep.sonando && !rep.pausado && Date.now() >= esperaHasta) {
     const it = cola.siguiente();
+    if (!it && !cola.items.some(x => x.estado === 'buscando')) { enMarcha = false; difundir(); }   // se acabó la cola: queda detenido
     if (it) { it.cents = tonoDe(it); rep.tocar(it); if (it.cents) aviso(`🎚 Tono guardado: ${it.cents > 0 ? '+' : ''}${it.cents} centavos`); }
   }
 }, 400);
@@ -120,8 +124,8 @@ setInterval(() => {
 function accion(a) {
   switch (a.a) {
     case 'saltar': rep.saltar(); break;
-    case 'pausa': rep.pausar(true); break;
-    case 'sigue': rep.pausar(false); break;
+    case 'pausa': if (rep.sonando) rep.pausar(true); else enMarcha = false; break;
+    case 'sigue': if (rep.sonando) { if (rep.pausado) rep.pausar(false); } else { rep.pausado = false; enMarcha = true; esperaHasta = 0; difundir(); } break;
     case 'vol': rep.vol = Math.max(0, Math.min(1.5, +a.v || 0)); break;
     case 'quitar': cola.quitar(+a.id); break;
     case 'quitarPos': cola.quitarPos(+a.n); break;
@@ -232,7 +236,7 @@ function estado() {
   return {
     actual: a ? { ...a, pos: rep.posicion, cents: a.cents || 0 } : null,
     tonos: Object.fromEntries(cola.items.map(x => [x.id, tonoDe(x)]).filter(x => x[1])),
-    items: cola.items, pausado: rep.pausado, vol: rep.vol, auto: !!cfg.reproduccionAuto, mostrarSonando: cfg.mostrarSonando !== false,
+    items: cola.items, pausado: rep.pausado, enMarcha, vol: rep.vol, auto: !!cfg.reproduccionAuto, mostrarSonando: cfg.mostrarSonando !== false,
     detector: detector.modo, hayClave: !!cfg.claveAnthropic, tikfinity: tfConectado,
     avisos: avisos.slice(-15), chat: chat.slice(-30),
     ia: { ...detector.usoTokens, costo: detector.costo },

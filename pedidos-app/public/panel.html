@@ -177,10 +177,11 @@ function pintar() {
   $('ia').textContent = `IA: ${S.ia.llamadas} consultas · $${S.ia.costo.toFixed(3)}`;
   $('auto').checked = S.auto; $('verSonando').checked = S.mostrarSonando; $('usaIA').checked = S.detector === 'ia'; $('usaIA').disabled = !S.hayClave;
   if (!arrastrandoVol) { $('vol').value = Math.round(S.vol * 100); $('volTxt').textContent = Math.round(S.vol * 100) + '%'; }
-  $('pausa').textContent = S.pausado ? '▶ Seguir' : '⏸ Pausa';
+  $('pausa').textContent = S.pausado ? '▶ Seguir' : S.actual ? '⏸ Pausa' : S.enMarcha ? '⏸ Detener' : '▶ Reproducir';
+  $('pausa').className = !S.actual && !S.enMarcha && S.items.some(x => x.estado === 'lista') ? 'verde' : '';
   const a = S.actual;
   $('sonando').innerHTML = a ? `<div class="tit">${a.sombrero ? '🎩 ' : ''}${esc(a.video.titulo)}</div>
-    <div class="sub">pidió <b>${esc(a.nombre)}</b> · “${esc(a.original)}” · ${mmss(a.pos)} / ${mmss(a.video.duracion)}</div>` : '<div class="vacio">Nada sonando</div>';
+    <div class="sub">pidió <b>${esc(a.nombre)}</b> · “${esc(a.original)}” · ${mmss(a.pos)} / ${mmss(a.video.duracion)}</div>` : `<div class="vacio">${S.enMarcha ? 'Esperando el próximo pedido…' : 'Detenido: aprieta ▶ Reproducir para empezar'}</div>`;
   if (Date.now() - tonoLocalT > 1500) { centsAct = a ? a.cents || 0 : 0; }
   $('cents').textContent = (centsAct > 0 ? '+' : '') + centsAct + ' ¢';
   document.querySelectorAll('.tono button').forEach(b => b.disabled = !a);
@@ -207,7 +208,7 @@ function tonoA(c) { centsAct = Math.max(-300, Math.min(300, c)); tonoLocalT = Da
 function tono(d) { tonoA(centsAct + d); }
 function editar(id) { const it = S.items.find(x => x.id === id); const q = prompt('Búsqueda en YouTube:', it ? it.busqueda : ''); if (q) enviar({ a: 'editar', id, q }); }
 function deChat(k) { const m = S.chat.find(x => x.k === k); const q = prompt('¿Qué busco en YouTube?', m ? m.texto : ''); if (q) enviar({ a: 'agregarDeChat', k, q }); }
-$('pausa').onclick = () => enviar({ a: S && S.pausado ? 'sigue' : 'pausa' });
+$('pausa').onclick = () => enviar({ a: S && (S.pausado || (!S.actual && !S.enMarcha)) ? 'sigue' : 'pausa' });
 $('saltar').onclick = () => enviar({ a: 'saltar' });
 $('vol').oninput = e => { arrastrandoVol = true; $('volTxt').textContent = e.target.value + '%'; enviar({ a: 'vol', v: e.target.value / 100 }); };
 $('vol').onchange = () => { arrastrandoVol = false; };

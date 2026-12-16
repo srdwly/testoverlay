@@ -287,7 +287,7 @@ const SPECIAL = {
 // Pasos disponibles por nivel
 // Todos rotan por todos los pasos (cada 8 tiempos); con más nivel hacen especiales solos más seguido
 const ROTA = ['aplauso', 'cumbia', 'brazos', 'disco', 'robot', 'floss', 'correr', 'guitarra'];
-const AUTO_SP = lvl => lvl >= 5 ? ['mortal', 'split', 'giro', 'salto', 'guitarrazo', 'dab'] : lvl >= 3 ? ['giro', 'salto', 'dab', 'aplausos'] : ['salto', 'aplausos'];
+const AUTO_SP = () => ['mortal', 'split', 'giro', 'salto', 'guitarrazo', 'dab', 'aplausos'];   // todos los pasos especiales para todos los niveles (pedido de Rodrigo 2026-12-15)
 const FIESTA_SEQ = ['brazos', 'disco', 'cumbia', 'correr'];
 // Emojis / palabras del chat → paso especial
 const EMOJI = [[/🤸|mortal|flip/i, 'mortal'], [/🎸|🤘|guitarra|rock/i, 'guitarrazo'], [/🔥|salta|jump/i, 'salto'],

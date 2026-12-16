@@ -1,0 +1,73 @@
+# Pedidos de canciones (TikFinity → YouTube → REAPER)
+
+La app lee el chat del live desde TikFinity, detecta quién pide una canción (con IA o con reglas), la busca en YouTube y la reproduce **sin guardarla en el disco**. El audio entra a REAPER por **ReaStream**, así que no hace falta ningún cable virtual nuevo.
+
+- Panel de control: `http://localhost:8787` (se abre solo)
+- Overlay para OBS: `http://localhost:8787/overlay.html` (fuente de navegador 1080 × 1920)
+
+## 1. Instalar (una sola vez)
+
+Abre **PowerShell** y pega:
+
+```
+winget install OpenJS.NodeJS.LTS yt-dlp.yt-dlp Gyan.FFmpeg DenoLand.Deno
+```
+
+Cierra y vuelve a abrir PowerShell para que Windows encuentre los programas nuevos. Deno es necesario porque yt-dlp lo usa para leer YouTube.
+
+## 2. Clave de la IA (opcional, pero recomendada)
+
+1. Entra a https://platform.claude.com, crea una cuenta y carga crédito en **Billing → Buy credits**. Es prepago: cuando se acaba el saldo, la IA deja de responder y no quedas debiendo nada. **No actives la recarga automática.**
+2. En **API keys**, crea una clave y cópiala.
+3. Abre la app una vez con `iniciar.bat`: crea `config.json`. Ciérrala, abre `config.json` con el Bloc de notas y pega la clave entre las comillas de `"claveAnthropic": ""`.
+
+La clave queda **solo en tu PC**: `config.json` no se sube al repo. Si alguna vez sospechas algo, bórrala en la consola y crea otra.
+
+Si no pones clave, la app usa reglas: detecta "pon …", "toca …", "ponme …", "quiero escuchar …" y `!cancion …`.
+
+## 3. REAPER
+
+1. Crea una pista nueva llamada "Pedidos" y agrégale el efecto **ReaStream**.
+2. En ReaStream elige **Receive audio/MIDI** y escribe como identificador `pedidos`.
+3. Manda esa pista a la mezcla que va a OBS, como cualquier otra pista.
+4. La frecuencia del proyecto de REAPER tiene que coincidir con `"frecuencia"` en `config.json` (48000 por defecto). Si tu proyecto está en 44100, cambia ese número.
+5. **Para que la música baje sola cuando hablas:** pon un **ReaComp** en la pista Pedidos, manda tu micrófono a los canales 3/4 de esa pista (envío "Audio: 1/2 → 3/4") y en ReaComp elige **Detector input: Auxiliary input L+R**. Con un umbral de unos −30 dB y ratio 4:1 ya funciona.
+
+## 4. Usarla en el live
+
+1. Abre TikFinity como siempre.
+2. Doble clic en `iniciar.bat`. Deja esa ventana abierta: cerrarla apaga la app.
+3. En OBS agrega la fuente de navegador `http://localhost:8787/overlay.html`. Para moverla usa `?x=40&y=260`, para el tamaño `?escala=0.8`, y para la cantidad de próximas canciones `?max=5`.
+
+### En el panel
+- ✕ quita un pedido (y lo anota como falso positivo para mejorar después).
+- ⬆ sube un pedido al tope. ✎ corrige lo que se busca en YouTube.
+- En la columna del chat, **+ pedido** agrega un mensaje que la IA no detectó.
+- "Reproducir automáticamente" apagado = la cola junta pedidos pero no suena nada (sirve como lista de lo que te piden tocar a ti).
+
+### Reglas de la cola
+- Una canción pendiente por persona; si vuelve a pedir, se cambia su pedido.
+- **Sombrero 🎩** (los pedidos con Sombrero van al tope, detrás de otros Sombreros, en orden de llegada):
+  - Lo normal es mandar el Sombrero y después escribir: el pedido que escriba en los siguientes 15 minutos entra al tope (o reemplaza el que ya tenía).
+  - Si pidió hace menos de 90 segundos y luego manda el Sombrero, ese pedido sube.
+  - Si su pedido es más viejo, se espera 2 minutos a que escriba o repita el pedido. Si no escribe nada, sube el que ya tenía.
+- No se repite una canción que sonó en los últimos 60 minutos.
+- Máximo 7 minutos por canción. Se saltan los "mix", "1 hora", karaoke, covers y tutoriales, salvo que la persona lo haya pedido así.
+
+### Comandos en el chat (tú y tus moderadores)
+`!saltar` · `!pausa` · `!sigue` · `!vol 50` · `!quitar 3` (posición en la cola) · `!borrarcola` · `!musica off` / `!musica on`
+
+## 5. Ajustes en `config.json`
+- `loteSegundos` (10) y `loteMaximo` (8): la IA se consulta cuando el mensaje más antiguo lleva 10 s esperando, o antes si ya hay 8 mensajes. Con unos 600 comentarios en 2 horas son unas 300 a 450 consultas, cerca de USD 0,03 por live.
+- `catalogoLocal`: lista de bandas o canciones bolivianas que tu público pide, para que la IA no las "corrija" hacia algo famoso. Ejemplo: `["Los Kjarkas - Llorando se fue", "Azul Azul - La bomba"]`.
+- `volumen` (0.7 = 70 %), `normalizar` (iguala el volumen entre canciones), `duracionMaxima` (en segundos), `noRepetirMinutos`, `colaMaxima`, `sombreroMinutos`.
+- `sombrero`: nombres del regalo tal como llegan de TikFinity.
+- `registro`: guarda en `registros/` (texto, muy liviano) los pedidos, los falsos positivos y los que faltaron, para poder medir y mejorar la detección.
+
+## Si algo falla
+- **Una canción no suena o dice "no se pudo reproducir":** YouTube cambió algo. Ejecuta `actualizar-yt-dlp.bat`.
+- **No se oye en REAPER:** revisa que el identificador sea `pedidos` en los dos lados, que el modo sea "Receive" y que la frecuencia coincida.
+- **El panel dice "TikFinity ✗":** abre TikFinity y espera unos segundos; la app se reconecta sola.
+
+## Ojo con los derechos de la música
+Desde 2025, los términos de música de TikTok piden que tengas los derechos de lo que suena en el LIVE. Si no, pueden silenciar o cortar el live, y si se repite, sancionar la cuenta. Además, los términos de YouTube no permiten sacar el audio con herramientas como yt-dlp. Úsala en los ratos de charla, con la música de fondo y a volumen bajo.

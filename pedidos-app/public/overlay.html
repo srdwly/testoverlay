@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Overlay pedidos</title>
+<!-- Fuente de navegador en OBS: http://localhost:8787/overlay.html  (1080 x 1920)
+     Opciones: ?x=40&y=260 (posición), ?escala=1, ?max=5 (próximas), ?ocultarVacio=0 (mostrar aunque no haya nada) -->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  #caja { position: absolute; width: 640px; transform-origin: top left; font-family: 'Segoe UI', system-ui, sans-serif; color: #fff;
+    transition: opacity .5s; }
+  .card { background: rgba(14, 14, 18, .78); border-left: 8px solid #c0392b; border-radius: 14px; padding: 16px 22px; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+  .et { font-size: 20px; font-weight: 700; letter-spacing: .12em; color: #f5b041; text-transform: uppercase; }
+  .ahora { font-size: 34px; font-weight: 800; line-height: 1.15; margin: 4px 0 2px; text-shadow: 0 2px 6px #000; }
+  .quien { font-size: 24px; color: #ddd; }
+  .barra { height: 6px; background: rgba(255,255,255,.18); border-radius: 3px; margin-top: 10px; overflow: hidden; }
+  .barra div { height: 100%; background: #c0392b; width: 0; transition: width 1s linear; }
+  .prox { margin-top: 10px; }
+  .prox .f { display: flex; gap: 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.12); font-size: 24px; }
+  .prox .n { color: #f5b041; font-weight: 800; width: 28px; text-align: right; }
+  .prox .t { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prox .p { color: #bbb; font-size: 20px; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .som { color: #ffd166; }
+</style>
+</head>
+<body>
+<div id="caja"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const caja = document.getElementById('caja');
+caja.style.left = (+Q.get('x') || 40) + 'px';
+caja.style.top = (+Q.get('y') || 260) + 'px';
+caja.style.transform = `scale(${+Q.get('escala') || 1})`;
+const MAX = +Q.get('max') || 5;
+const OCULTAR = Q.get('ocultarVacio') !== '0';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const corto = t => String(t || '').replace(/\s*[\(\[][^\)\]]*(official|oficial|video|audio|lyric|letra|hd|4k|remaster)[^\)\]]*[\)\]]/gi, '').trim();
+function pintar(S) {
+  const a = S.actual;
+  const prox = S.items.filter(x => x.estado !== 'error').slice(0, MAX);
+  if (!a && !prox.length) { caja.style.opacity = OCULTAR ? 0 : 1; if (OCULTAR) return; }
+  caja.style.opacity = 1;
+  caja.innerHTML = `<div class="card">
+    <div class="et">${a ? '♪ Sonando' : '♪ Pedidos'}</div>
+    ${a ? `<div class="ahora">${a.sombrero ? '🎩 ' : ''}${esc(corto(a.video.titulo))}</div><div class="quien">pidió ${esc(a.nombre)}</div>
+      <div class="barra"><div style="width:${a.video.duracion ? Math.min(100, a.pos / a.video.duracion * 100) : 0}%"></div></div>` : ''}
+    ${prox.length ? `<div class="prox">${prox.map((it, i) => `<div class="f ${it.sombrero ? 'som' : ''}"><span class="n">${i + 1}</span>
+      <span class="t">${it.sombrero ? '🎩 ' : ''}${esc(it.video ? corto(it.video.titulo) : it.busqueda)}</span><span class="p">${esc(it.nombre)}</span></div>`).join('')}</div>` : ''}
+  </div>`;
+}
+function conectar() {
+  const ws = new WebSocket(`ws://${location.host}/`);
+  ws.onmessage = e => { try { pintar(JSON.parse(e.data)); } catch (er) {} };
+  ws.onclose = () => { caja.style.opacity = 0; setTimeout(conectar, 2000); };
+}
+conectar();
+</script>
+</body>
+</html>

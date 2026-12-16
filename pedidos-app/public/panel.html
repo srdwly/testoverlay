@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Pedidos de canciones</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #131418; color: #eee; }
+  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 16px; background: #1c1e24; border-bottom: 2px solid #c0392b; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; }
+  .pill { padding: 3px 10px; border-radius: 12px; background: #3a3d46; font-size: 12.5px; }
+  .ok { background: #1f7a3a; } .mal { background: #8a2b2b; } .amar { background: #7a5c12; }
+  main { display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px; padding: 14px 16px; }
+  section { background: #1c1e24; border-radius: 10px; padding: 12px 14px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #f5b041; margin: 0 0 8px; }
+  button { font: inherit; border: 0; border-radius: 6px; padding: 6px 12px; background: #3a3d46; color: #fff; cursor: pointer; }
+  button:hover { filter: brightness(1.2); }
+  button.rojo { background: #c0392b; } button.chico { padding: 2px 8px; font-size: 12.5px; }
+  input[type=text] { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #444; background: #101115; color: #eee; }
+  .sonando .tit { font-size: 18px; font-weight: 600; }
+  .sonando .sub { color: #aaa; margin: 2px 0 8px; }
+  .barra { height: 6px; background: #333; border-radius: 3px; overflow: hidden; margin: 6px 0 10px; }
+  .barra div { height: 100%; background: #c0392b; width: 0; }
+  .fila { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 6px 4px; border-bottom: 1px solid #2a2d35; vertical-align: top; }
+  td.n { width: 26px; color: #888; text-align: right; }
+  td.acc { white-space: nowrap; text-align: right; width: 1%; }
+  .orig { color: #8d93a0; font-size: 12.5px; }
+  .video a { color: #9cc9ff; text-decoration: none; }
+  .err { color: #ff8a80; font-size: 12.5px; }
+  .sombrero { background: #3d2a12; }
+  .chat div { padding: 4px 0; border-bottom: 1px solid #2a2d35; display: flex; gap: 6px; align-items: baseline; }
+  .chat div span.t { flex: 1; }
+  .chat .ped { color: #7ee2a8; }
+  .avisos div { color: #bbb; font-size: 12.5px; padding: 2px 0; }
+  .vacio { color: #777; padding: 8px 0; }
+  label { user-select: none; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎸 Pedidos de canciones</h1>
+  <span id="tf" class="pill mal">TikFinity ✗</span>
+  <span id="det" class="pill">Detector</span>
+  <span id="ia" class="pill">IA: $0.000</span>
+  <span class="pill"><label><input type="checkbox" id="auto"> Reproducir automáticamente</label></span>
+  <span class="pill"><label><input type="checkbox" id="usaIA"> Detectar con IA</label></span>
+</header>
+<main>
+  <div>
+    <section class="sonando">
+      <h2>Sonando</h2>
+      <div id="sonando"><div class="vacio">Nada sonando</div></div>
+      <div class="barra"><div id="prog"></div></div>
+      <div class="fila">
+        <button id="pausa">⏸ Pausa</button>
+        <button id="saltar" class="rojo">⏭ Saltar</button>
+        <span>🔊</span><input type="range" id="vol" min="0" max="150" value="70"> <span id="volTxt">70%</span>
+      </div>
+    </section>
+    <section style="margin-top:14px">
+      <h2>Cola <span id="nCola" style="color:#aaa"></span></h2>
+      <div class="fila" style="margin-bottom:8px">
+        <input type="text" id="nuevo" placeholder="Agregar a mano: artista - canción" style="flex:1">
+        <button id="agregar">Agregar</button>
+        <button id="vaciar" class="chico">Vaciar cola</button>
+      </div>
+      <table id="cola"></table>
+    </section>
+  </div>
+  <div>
+    <section>
+      <h2>Chat (🎵 = detectado como pedido)</h2>
+      <div class="chat" id="chat"></div>
+    </section>
+    <section style="margin-top:14px">
+      <h2>Avisos</h2>
+      <div class="avisos" id="avisos"></div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mmss = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+let ws, S = null, arrastrandoVol = false;
+function enviar(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function conectar() {
+  ws = new WebSocket(`ws://${location.host}/`);
+  ws.onmessage = e => { S = JSON.parse(e.data); pintar(); };
+  ws.onclose = () => { $('tf').textContent = 'App cerrada'; $('tf').className = 'pill mal'; setTimeout(conectar, 2000); };
+}
+function pintar() {
+  $('tf').textContent = S.tikfinity ? 'TikFinity ✓' : 'TikFinity ✗'; $('tf').className = 'pill ' + (S.tikfinity ? 'ok' : 'mal');
+  $('det').textContent = S.detector === 'ia' ? 'Detector: IA (Haiku)' : 'Detector: reglas'; $('det').className = 'pill ' + (S.detector === 'ia' ? 'ok' : 'amar');
+  $('ia').textContent = `IA: ${S.ia.llamadas} consultas · $${S.ia.costo.toFixed(3)}`;
+  $('auto').checked = S.auto; $('usaIA').checked = S.detector === 'ia'; $('usaIA').disabled = !S.hayClave;
+  if (!arrastrandoVol) { $('vol').value = Math.round(S.vol * 100); $('volTxt').textContent = Math.round(S.vol * 100) + '%'; }
+  $('pausa').textContent = S.pausado ? '▶ Seguir' : '⏸ Pausa';
+  const a = S.actual;
+  $('sonando').innerHTML = a ? `<div class="tit">${a.sombrero ? '🎩 ' : ''}${esc(a.video.titulo)}</div>
+    <div class="sub">pidió <b>${esc(a.nombre)}</b> · “${esc(a.original)}” · ${mmss(a.pos)} / ${mmss(a.video.duracion)}</div>` : '<div class="vacio">Nada sonando</div>';
+  $('prog').style.width = a && a.video.duracion ? Math.min(100, a.pos / a.video.duracion * 100) + '%' : '0';
+  $('nCola').textContent = S.items.length ? `(${S.items.length})` : '';
+  $('cola').innerHTML = S.items.length ? S.items.map((it, i) => `<tr class="${it.sombrero ? 'sombrero' : ''}">
+    <td class="n">${i + 1}</td>
+    <td>${it.sombrero ? '🎩 ' : ''}<b>${esc(it.nombre)}</b> <span class="orig">“${esc(it.original)}”</span><br>
+      🔎 ${esc(it.busqueda)}${it.fuente === 'ia?' ? ' <span class="orig">(IA no muy segura)</span>' : ''}<br>
+      ${it.estado === 'buscando' ? '<span class="orig">buscando…</span>' : it.video ? `<span class="video">▶ <a href="https://www.youtube.com/watch?v=${esc(it.video.id)}" target="_blank">${esc(it.video.titulo)}</a> · ${mmss(it.video.duracion)}</span>` : ''}
+      ${it.error ? `<div class="err">✖ ${esc(it.error)}</div>` : ''}</td>
+    <td class="acc"><button class="chico" title="Subir al tope" onclick="enviar({a:'subir',id:${it.id}})">⬆</button>
+      <button class="chico" title="Corregir búsqueda" onclick="editar(${it.id})">✎</button>
+      <button class="chico rojo" title="No era un pedido / quitar" onclick="enviar({a:'falso',id:${it.id}})">✕</button></td></tr>`).join('')
+    : '<tr><td class="vacio">La cola está vacía</td></tr>';
+  $('chat').innerHTML = S.chat.slice().reverse().map(m => `<div><span class="t">${m.pedido ? '<span class="ped">🎵</span> ' : ''}<b>${esc(m.nombre)}</b>: ${esc(m.texto)}</span>
+    ${m.pedido ? '' : `<button class="chico" title="Era un pedido y no lo detectó" onclick="deChat(${m.k})">+ pedido</button>`}</div>`).join('') || '<div class="vacio">Sin mensajes todavía</div>';
+  $('avisos').innerHTML = S.avisos.slice().reverse().map(a => `<div>${new Date(a.t).toLocaleTimeString('es-BO')} · ${esc(a.texto)}</div>`).join('');
+}
+function editar(id) { const it = S.items.find(x => x.id === id); const q = prompt('Búsqueda en YouTube:', it ? it.busqueda : ''); if (q) enviar({ a: 'editar', id, q }); }
+function deChat(k) { const m = S.chat.find(x => x.k === k); const q = prompt('¿Qué busco en YouTube?', m ? m.texto : ''); if (q) enviar({ a: 'agregarDeChat', k, q }); }
+$('pausa').onclick = () => enviar({ a: S && S.pausado ? 'sigue' : 'pausa' });
+$('saltar').onclick = () => enviar({ a: 'saltar' });
+$('vol').oninput = e => { arrastrandoVol = true; $('volTxt').textContent = e.target.value + '%'; enviar({ a: 'vol', v: e.target.value / 100 }); };
+$('vol').onchange = () => { arrastrandoVol = false; };
+$('auto').onchange = e => enviar({ a: 'auto', v: e.target.checked });
+$('usaIA').onchange = e => enviar({ a: 'detector', v: e.target.checked ? 'ia' : 'reglas' });
+$('agregar').onclick = () => { const q = $('nuevo').value.trim(); if (q) { enviar({ a: 'agregar', q }); $('nuevo').value = ''; } };
+$('nuevo').onkeydown = e => { if (e.key === 'Enter') $('agregar').click(); };
+$('vaciar').onclick = () => { if (confirm('¿Vaciar toda la cola?')) enviar({ a: 'vaciar' }); };
+conectar();
+</script>
+</body>
+</html>

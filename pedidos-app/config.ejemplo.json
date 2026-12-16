@@ -1,0 +1,32 @@
+{
+  "claveAnthropic": "",
+  "detector": "ia",
+  "modeloIA": "claude-haiku-5-5",
+  "loteSegundos": 10,
+  "loteMaximo": 8,
+  "catalogoLocal": [],
+
+  "tikfinity": "ws://localhost:21213/",
+  "duenos": ["rodrigovelizguitar"],
+  "sombrero": ["Hat and Mustache", "Sombrero y bigote", "Sombrero"],
+  "sombreroMinutos": 15,
+  "sombreroPedidoPrevioSeg": 90,
+  "sombreroEsperaSeg": 120,
+
+  "reastream": { "host": "127.0.0.1", "puerto": 58710, "identificador": "pedidos", "frecuencia": 48000 },
+  "volumen": 0.7,
+  "normalizar": true,
+  "reproduccionAuto": true,
+  "pausaEntreCanciones": 2,
+
+  "duracionMaxima": 420,
+  "noRepetirMinutos": 60,
+  "colaMaxima": 30,
+  "unPedidoPorPersona": true,
+
+  "ytdlp": "yt-dlp",
+  "ffmpeg": "ffmpeg",
+  "puertoPanel": 8787,
+  "abrirPanel": true,
+  "registro": true
+}

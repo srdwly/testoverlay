@@ -137,6 +137,13 @@ export class Cola extends EventEmitter {
 
   quitar(id) { const i = this.items.findIndex(x => x.id === id); if (i >= 0) { this.items.splice(i, 1); this.cambio(); } }
   quitarPos(n) { const it = this.items[n - 1]; if (it) this.quitar(it.id); }
+  // Orden a mano (arrastrar o ▲▼ en el panel): pos = lugar nuevo, contando desde 0
+  mover(id, pos) {
+    const i = this.items.findIndex(x => x.id === id); if (i < 0) return;
+    const [it] = this.items.splice(i, 1);
+    this.items.splice(Math.max(0, Math.min(this.items.length, pos | 0)), 0, it);
+    this.cambio();
+  }
   subir(id) { const i = this.items.findIndex(x => x.id === id); if (i > 0) { const [it] = this.items.splice(i, 1); this.items.unshift(it); this.cambio(); } }
   editar(id, busqueda) { const it = this.items.find(x => x.id === id); if (it && busqueda.trim()) { it.busqueda = busqueda.trim(); it.video = null; this.resolver(it); this.cambio(); } }
   vaciar() { this.items = []; this.cambio(); }

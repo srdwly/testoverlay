@@ -41,7 +41,7 @@ La música suena en la pestaña del panel (`http://localhost:8787/`) en Chrome, 
 
 ### En el panel
 - ✕ quita un pedido (y lo anota como falso positivo para mejorar después).
-- ⬆ sube un pedido al tope. ✎ corrige lo que se busca en YouTube.
+- **Ordenar la cola:** arrastra un pedido desde ⠿ (el número) a otro lugar, o usa ▲▼ para moverlo de a uno. ⬆ lo sube al tope. ✎ corrige lo que se busca en YouTube.
 - En la columna del chat, **+ pedido** agrega un mensaje que la IA no detectó.
 - **▶ Reproducir:** la app nunca arranca sola desde cero. Cuando no suena nada (al abrirla, o si se acabó la cola), los pedidos se juntan y esperan a que aprietes ▶ Reproducir (o escribas `!play`). Una vez en marcha pasa sola a la siguiente; si se acaba la cola, vuelve a quedar detenida. "Reproducir automáticamente" apagado = se detiene después de cada canción.
 

@@ -32,6 +32,10 @@
   .video a { color: #9cc9ff; text-decoration: none; }
   .err { color: #ff8a80; font-size: 12.5px; }
   .sombrero { background: #3d2a12; }
+  #cola tr[draggable] td.n { cursor: grab; }
+  #cola tr.arrastrado { opacity: .4; }
+  #cola tr.antes td { border-top: 3px solid #f5b041; } #cola tr.despues td { border-bottom: 3px solid #f5b041; }
+  .flechas button { padding: 0 6px; line-height: 1.2; display: block; margin: 1px 0; }
   .rep { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11.5px; font-weight: 800; color: #111; background: var(--c); }
   button.verde { background: #1f7a3a; }
   .chat div { padding: 4px 0; border-bottom: 1px solid #2a2d35; display: flex; gap: 6px; align-items: baseline; }
@@ -187,15 +191,16 @@ function pintar() {
   document.querySelectorAll('.tono button').forEach(b => b.disabled = !a);
   $('prog').style.width = a && a.video.duracion ? Math.min(100, a.pos / a.video.duracion * 100) + '%' : '0';
   $('nCola').textContent = S.items.length ? `(${S.items.length})` : '';
-  $('cola').innerHTML = S.items.length ? S.items.map((it, i) => `<tr class="${it.sombrero ? 'sombrero' : ''}">
-    <td class="n">${i + 1}</td>
+  if (arrastrando == null) $('cola').innerHTML = S.items.length ? S.items.map((it, i) => `<tr class="${it.sombrero ? 'sombrero' : ''}" draggable="true" data-id="${it.id}" data-i="${i}">
+    <td class="n" title="Arrastra para cambiar el orden">⠿ ${i + 1}</td>
     <td>${it.sombrero ? '🎩 ' : ''}<b>${esc(it.nombre)}</b> <span class="orig">“${esc(it.original)}”</span><br>
       ${S.tonos && S.tonos[it.id] ? `<span class="ct">🎚 ${S.tonos[it.id] > 0 ? '+' : ''}${S.tonos[it.id]} ¢ guardado</span><br>` : ''}
       ${it.tambien && it.tambien.length ? `<span class="orig">➕ también: ${esc(it.tambien.join(', '))}</span><br>` : ''}
       ${it.repertorio ? `<span class="rep" style="--c:${esc(it.repertorio.color)}">${esc(it.repertorio.label)} ${it.repertorio.num}</span> <b>${esc(it.repertorio.title)}</b> · ${esc(it.repertorio.band)}<br>` : `🔎 ${esc(it.busqueda)}${it.fuente === 'ia?' ? ' <span class="orig">(IA no muy segura)</span>' : ''}<br>`}
       ${it.estado === 'manual' ? '<span class="orig">🎸 la pones tú (no se busca en YouTube)</span>' : it.estado === 'buscando' ? '<span class="orig">buscando…</span>' : it.video ? `<span class="video">▶ <a href="https://www.youtube.com/watch?v=${esc(it.video.id)}" target="_blank">${esc(it.video.titulo)}</a> · ${mmss(it.video.duracion)}</span>` : ''}
       ${it.error ? `<div class="err">✖ ${esc(it.error)}</div>` : ''}</td>
-    <td class="acc">${it.estado === 'manual' ? `<button class="chico verde" title="Ya la toqué: sacar de la cola" onclick="enviar({a:'tocada',id:${it.id}})">✓</button> ` : ''}<button class="chico" title="Subir al tope" onclick="enviar({a:'subir',id:${it.id}})">⬆</button>
+    <td class="acc">${it.estado === 'manual' ? `<button class="chico verde" title="Ya la toqué: sacar de la cola" onclick="enviar({a:'tocada',id:${it.id}})">✓</button> ` : ''}<span class="flechas" style="display:inline-block;vertical-align:middle"><button class="chico" title="Subir uno" onclick="enviar({a:'mover',id:${it.id},pos:${i - 1}})" ${i ? '' : 'disabled'}>▲</button><button class="chico" title="Bajar uno" onclick="enviar({a:'mover',id:${it.id},pos:${i + 1}})" ${i < S.items.length - 1 ? '' : 'disabled'}>▼</button></span>
+      <button class="chico" title="Subir al tope" onclick="enviar({a:'subir',id:${it.id}})">⬆</button>
       <button class="chico" title="Corregir búsqueda" onclick="editar(${it.id})">✎</button>
       <button class="chico rojo" title="No era un pedido / quitar" onclick="enviar({a:'falso',id:${it.id}})">✕</button></td></tr>`).join('')
     : '<tr><td class="vacio">La cola está vacía</td></tr>';
@@ -204,6 +209,27 @@ function pintar() {
   $('avisos').innerHTML = S.avisos.slice().reverse().map(a => `<div>${new Date(a.t).toLocaleTimeString('es-BO')} · ${esc(a.texto)}</div>`).join('');
 }
 let centsAct = 0, tonoLocalT = 0;
+// ---------- ordenar la cola arrastrando ----------
+let arrastrando = null;
+const filaDe = e => e.target.closest && e.target.closest('#cola tr[data-id]');
+const limpiarMarcas = () => document.querySelectorAll('#cola tr').forEach(t => t.classList.remove('antes', 'despues', 'arrastrado'));
+$('cola').addEventListener('dragstart', e => { const f = filaDe(e); if (!f) return; arrastrando = +f.dataset.id; f.classList.add('arrastrado'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', f.dataset.id); });
+$('cola').addEventListener('dragover', e => {
+  const f = filaDe(e); if (!f || arrastrando == null) return;
+  e.preventDefault();
+  const r = f.getBoundingClientRect(), abajo = e.clientY > r.top + r.height / 2;
+  document.querySelectorAll('#cola tr').forEach(t => t.classList.remove('antes', 'despues'));
+  f.classList.add(abajo ? 'despues' : 'antes');
+});
+$('cola').addEventListener('drop', e => {
+  const f = filaDe(e); if (!f || arrastrando == null) return;
+  e.preventDefault();
+  const desde = S.items.findIndex(x => x.id === arrastrando);
+  let pos = +f.dataset.i + (f.classList.contains('despues') ? 1 : 0);
+  if (desde >= 0 && desde < pos) pos--;               // al sacarla, las de abajo suben un lugar
+  if (desde !== pos) enviar({ a: 'mover', id: arrastrando, pos });
+});
+$('cola').addEventListener('dragend', () => { arrastrando = null; limpiarMarcas(); if (S) pintar(); });
 function tonoA(c) { centsAct = Math.max(-300, Math.min(300, c)); tonoLocalT = Date.now(); $('cents').textContent = (centsAct > 0 ? '+' : '') + centsAct + ' ¢'; enviar({ a: 'tono', v: centsAct }); }
 function tono(d) { tonoA(centsAct + d); }
 function editar(id) { const it = S.items.find(x => x.id === id); const q = prompt('Búsqueda en YouTube:', it ? it.busqueda : ''); if (q) enviar({ a: 'editar', id, q }); }

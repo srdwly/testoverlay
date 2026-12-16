@@ -130,6 +130,7 @@ function accion(a) {
     case 'quitar': cola.quitar(+a.id); break;
     case 'quitarPos': cola.quitarPos(+a.n); break;
     case 'subir': cola.subir(+a.id); break;
+    case 'mover': cola.mover(+a.id, +a.pos); break;
     case 'editar': cola.editar(+a.id, String(a.q || '')); break;
     case 'agregar': if (a.q && String(a.q).trim()) cola.agregar({ uid: 'panel-' + Date.now(), nombre: a.nombre || 'Rodrigo', texto: String(a.q) }, String(a.q).trim().slice(0, 120), 'manual'); break;
     case 'agregarDeChat': { const m = chat.find(x => x.k === a.k); if (m) { registrar({ tipo: 'faltó', usuario: m.uid, mensaje: m.texto, busqueda: a.q || m.texto }); m.pedido = a.q || m.texto; cola.agregar(m, String(a.q || m.texto).slice(0, 120), 'manual'); } break; }

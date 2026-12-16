@@ -94,7 +94,19 @@ cola.on('cambio', () => {
 let esperaHasta = 0;
 rep.on('empieza', it => aviso(`▶ Sonando: ${it.video.titulo} (pidió ${it.nombre})`));
 rep.on('termina', () => { cola.terminoActual(); esperaHasta = Date.now() + (cfg.pausaEntreCanciones || 0) * 1000; });
-rep.on('error', (it, msg) => { aviso(`✖ No pude reproducir "${it.video?.titulo || it.busqueda}": ${msg}`); registrar({ tipo: 'error', busqueda: it.busqueda, msg }); });
+// Avisa si yt-dlp está viejo (YouTube cambia seguido y las versiones viejas dejan de funcionar)
+execFile(cfg.ytdlp, ['--version'], { windowsHide: true }, (e, out) => {
+  const v = String(out || '').trim();
+  if (e || !v) return aviso('No encuentro yt-dlp. Instálalo con: winget install yt-dlp.yt-dlp');
+  const m = v.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
+  const dias = m ? (Date.now() - new Date(+m[1], +m[2] - 1, +m[3])) / 864e5 : 0;
+  console.log(`yt-dlp ${v}`);
+  if (dias > 21) aviso(`yt-dlp ${v} está desactualizado (${Math.round(dias)} días). Ejecuta actualizar-yt-dlp.bat`);
+});
+execFile('deno', ['--version'], { windowsHide: true }, e => { if (e) aviso('No encuentro Deno (yt-dlp lo necesita para YouTube). Instálalo con: winget install DenoLand.Deno'); });
+
+rep.on('error', (it, msg) => {
+  if (/reload|sign in to confirm|challenge|nsig|signature|403/i.test(msg)) aviso('👉 YouTube cambió algo: ejecuta actualizar-yt-dlp.bat y vuelve a abrir la app'); aviso(`✖ No pude reproducir "${it.video?.titulo || it.busqueda}": ${msg}`); registrar({ tipo: 'error', busqueda: it.busqueda, msg }); });
 rep.on('estado', () => difundir());
 
 setInterval(() => {

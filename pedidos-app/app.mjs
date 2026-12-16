@@ -135,6 +135,9 @@ rep.on('error', (it, msg) => {
   if (/reload|sign in to confirm|challenge|nsig|signature|403/i.test(msg)) aviso('👉 YouTube cambió algo: ejecuta actualizar-yt-dlp.bat y vuelve a abrir la app'); aviso(`✖ No pude reproducir "${it.video?.titulo || it.busqueda}": ${msg}`); registrar({ tipo: 'error', busqueda: it.busqueda, msg }); });
 rep.on('estado', () => difundir());
 
+// Precarga: la primera de la cola se baja a memoria mientras suena la actual (o mientras esperas para darle ▶)
+setInterval(() => { if (cfg.precargar !== false) { const p = cola.primera(); rep.precargar(p && p.estado === 'lista' ? p : null); } }, 1000);
+
 setInterval(() => {
   if (cfg.reproduccionAuto && enMarcha && !rep.sonando && !rep.pausado && Date.now() >= esperaHasta) {
     const it = cola.primera();

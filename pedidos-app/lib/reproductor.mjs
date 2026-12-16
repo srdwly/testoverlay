@@ -12,7 +12,7 @@ export class Reproductor extends EventEmitter {
     this.cfg = cfg; this.emisor = emisor;
     this.sr = cfg.frecuencia; this.ch = 2;
     this.vol = cfg.volumen; this.pausado = false;
-    this.actual = null; this.descarga = null;
+    this.actual = null; this.descarga = null; this.precarga = null;
     this.reloj = setInterval(() => this.tick(), 10);
     // ffmpeg lee el audio desde aquí (http local): así su entrada estándar queda libre para cambiar el tono en vivo
     this.srv = http.createServer((req, res) => this.servir(req, res));
@@ -37,6 +37,23 @@ export class Reproductor extends EventEmitter {
     d.yt.on('close', () => { d.fin = true; for (const r of d.oyentes) r.end(); d.oyentes.clear(); });
     return d;
   }
+  // Baja a memoria la próxima canción mientras suena la actual, para que el cambio sea casi inmediato.
+  // Solo guarda UNA: si la próxima cambia (reordenaste la cola), descarta la anterior.
+  precargar(item) {
+    const id = item?.video?.id || null;
+    if (this.precarga && this.precarga.id === id) return;
+    this.soltar(this.precarga); this.precarga = null;
+    if (!id || this.descarga?.id === id) return;
+    this.precarga = this.bajar(item);
+  }
+  soltar(d) {
+    if (!d) return;
+    try { d.yt.kill(); } catch (e) {}
+    for (const r of d.oyentes) try { r.end(); } catch (e) {}
+    d.trozos = [];                         // se libera la memoria
+  }
+  get precargada() { const p = this.precarga; return p ? { id: p.id, lista: p.fin && !p.error, kb: Math.round(p.trozos.reduce((a, c) => a + c.length, 0) / 1024) } : null; }
+
   servir(req, res) {
     const d = this.descarga;
     if (!d || req.url !== '/' + d.id) { res.writeHead(404); return res.end(); }
@@ -76,7 +93,9 @@ export class Reproductor extends EventEmitter {
   async tocar(item) {
     this.detener(false);
     await this.srvListo;
-    this.descarga = this.bajar(item);
+    if (this.precarga && this.precarga.id === item.video.id && !(this.precarga.fin && !this.precarga.trozos.length)) {
+      this.descarga = this.precarga; this.precarga = null;            // ya estaba bajada (o bajando): arranca al toque
+    } else this.descarga = this.bajar(item);
     this.decodificar(item, 0);
     this.emit('empieza', item);
   }
@@ -175,11 +194,9 @@ export class Reproductor extends EventEmitter {
     a.cola = []; a.enCola = 0;
     if (tambienDescarga && this.descarga) {
       const d = this.descarga; this.descarga = null;
-      try { d.yt.kill(); } catch (e) {}
-      for (const r of d.oyentes) try { r.end(); } catch (e) {}
-      d.trozos = [];                       // se libera la memoria
+      this.soltar(d);
     }
   }
 
-  cerrar() { clearInterval(this.reloj); this.detener(false); try { this.srv.close(); } catch (e) {} }
+  cerrar() { clearInterval(this.reloj); this.detener(false); this.soltar(this.precarga); try { this.srv.close(); } catch (e) {} }
 }

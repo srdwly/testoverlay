@@ -74,7 +74,7 @@ La música suena en la pestaña del panel (`http://localhost:8787/`) en Chrome, 
 ## 5. Ajustes en `config.json`
 - `loteSegundos` (10) y `loteMaximo` (8): la IA se consulta cuando el mensaje más antiguo lleva 10 s esperando, o antes si ya hay 8 mensajes. Con unos 600 comentarios en 2 horas son unas 300 a 450 consultas, cerca de USD 0,03 por live.
 - `catalogoLocal`: lista de bandas o canciones bolivianas que tu público pide, para que la IA no las "corrija" hacia algo famoso. Ejemplo: `["Los Kjarkas - Llorando se fue", "Azul Azul - La bomba"]`.
-- `volumen` (0.7 = 70 %), `normalizar` (iguala el volumen entre canciones), `minutosMaximos` (20 por defecto), `colaMaxima`, `sombreroMinutos`.
+- `precargar` (true: baja a memoria la siguiente de la cola mientras suena la actual), `pausaEntreCanciones` (segundos de silencio entre canciones en automático), `volumen` (0.7 = 70 %), `normalizar` (iguala el volumen entre canciones), `minutosMaximos` (20 por defecto), `colaMaxima`, `sombreroMinutos`.
 - `sombrero`: nombres del regalo tal como llegan de TikFinity.
 - `registro`: guarda en `registros/` (texto, muy liviano) los pedidos, los falsos positivos y los que faltaron, para poder medir y mejorar la detección.
 

@@ -92,7 +92,7 @@ function dibujar(t, nivel) {
       if (t < fl[0] || t > fl[fl.length - 1] + 2.2) continue;
       fl.forEach((tg, k) => {
         const d = t - tg; if (d < 0 || d > 2.2) return;
-        const r = rng(Math.floor(tg * 1000) + 9), x0 = W * (.15 + .7 * k / Math.max(1, fl.length - 1));
+        const r = rng(Math.floor(tg * 1000) + 9), x0 = fl.length > 1 ? W * (.15 + .7 * k / (fl.length - 1)) : W / 2;
         for (let i = 0; i < 45; i++) { const a = -Math.PI / 2 + (r() - .5) * .9, v = 700 + r() * 800; g.globalAlpha = Math.max(0, 1 - d / 2.2) * nivel; g.fillStyle = col(r() < .5 ? 1 : 0, 1, 65); g.beginPath(); g.arc(x0 + Math.cos(a) * v * d, H + Math.sin(a) * v * d + 480 * d * d, 3 + r() * 5, 0, 7); g.fill(); }
       });
     }

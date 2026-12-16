@@ -26,7 +26,7 @@ FPS = 10           # cuadros por segundo de la curva de energía
 
 
 def separar_bateria(est):
-    """est: (2, n) a 44100 Hz. Devuelve (bateria mono a 22050 Hz, nombre del separador)."""
+    """est: (2, n) a 44100 Hz. Devuelve (bateria mono a 22050 Hz, la misma a 44100 Hz, nombre del separador)."""
     import librosa
     try:
         import torch
@@ -34,7 +34,8 @@ def separar_bateria(est):
         from demucs.apply import apply_model
     except ImportError:
         mono = librosa.resample(est.mean(0), orig_sr=SR_IN, target_sr=SR)
-        return librosa.effects.percussive(mono, margin=3.0), "hpss"
+        perc = librosa.effects.percussive(mono, margin=3.0)
+        return perc, librosa.resample(perc, orig_sr=SR, target_sr=SR_IN), "hpss"
     disp = "cuda" if torch.cuda.is_available() else "cpu"
     modelo = get_model("htdemucs").to(disp).eval()
     wav = torch.from_numpy(est).float()
@@ -45,7 +46,7 @@ def separar_bateria(est):
     if disp == "cuda":
         del stems, wav, modelo
         torch.cuda.empty_cache()      # suelta la memoria de video para OBS
-    return librosa.resample(drums, orig_sr=SR_IN, target_sr=SR), "demucs-" + disp
+    return librosa.resample(drums, orig_sr=SR_IN, target_sr=SR), drums, "demucs-" + disp
 
 
 def golpes_bateria(y):
@@ -87,6 +88,34 @@ def golpes_bateria(y):
     return g["bombo"], g["caja"], g["tom"], fills, tempo
 
 
+def fills_del_juego(bat44):
+    """Fills con el detector del juego de ritmo (notas-ritmo-demo/preparar.py, carril 'Fills'): golpes fuertes
+    que se salen del patrón de la canción. Cada golpe de ese carril hace confeti, aunque venga solo; los que
+    van seguidos (menos de 0.6 s) se agrupan para que el confeti cruce de izquierda a derecha.
+    Devuelve una lista de rachas (cada una, sus tiempos) o None si no se pudo usar."""
+    import contextlib, importlib.util
+    ruta = os.path.join(AQUI, "notas-ritmo-demo", "preparar.py")
+    if not os.path.exists(ruta):
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("preparar_juego", ruta)
+        mod = importlib.util.module_from_spec(spec)
+        with contextlib.redirect_stdout(sys.stderr):   # la salida estándar es solo para el JSON
+            spec.loader.exec_module(mod)
+            simple = mod.run_bateria(None, audio=bat44.astype(np.float32))["simple"]
+    except Exception as e:
+        print("fills del juego no disponibles:", e, file=sys.stderr)
+        return None
+    tiempos = sorted(n["t"] for n in simple.get("notes", []) if n.get("lane") == 2)
+    rachas, racha = [], []
+    for x in tiempos + [float("inf")]:
+        if racha and x - racha[-1] >= 0.6:
+            rachas.append(racha)
+            racha = []
+        racha.append(x)
+    return rachas
+
+
 def energia(est):
     """Volumen de la mezcla de 0 a 1 (percentil 98 = 1), FPS valores por segundo."""
     import librosa
@@ -111,12 +140,16 @@ def brillo(est):
 
 def analizar(est):
     t0 = time.perf_counter()
-    bat, separador = separar_bateria(est)
+    bat, bat44, separador = separar_bateria(est)
     t_sep = time.perf_counter() - t0
     bombo, caja, tom, fills, tempo = golpes_bateria(bat)
-    return {"v": 2, "dur": round(est.shape[1] / SR_IN, 2), "tempo": round(tempo, 1), "fps": FPS,
+    juego = fills_del_juego(bat44)
+    origen_fills = "propio"
+    if juego is not None:
+        fills, origen_fills = juego, "juego"
+    return {"v": 3, "dur": round(est.shape[1] / SR_IN, 2), "tempo": round(tempo, 1), "fps": FPS,
             "bombo": bombo, "caja": caja, "tom": tom, "fills": fills, "energia": energia(est), "brillo": brillo(est),
-            "separador": separador, "seg_separar": round(t_sep, 2), "seg_total": round(time.perf_counter() - t0, 2)}
+            "separador": separador, "fills_de": origen_fills, "seg_separar": round(t_sep, 2), "seg_total": round(time.perf_counter() - t0, 2)}
 
 
 if __name__ == "__main__":

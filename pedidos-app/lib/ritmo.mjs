@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const VERSION = 2;                  // ritmos guardados con otra versión se vuelven a analizar (v2 agrega los toms)
+const VERSION = 3;                  // ritmos guardados con otra versión se vuelven a analizar (v2: toms, v3: fills del juego)
 const MAX_GUARDADAS = 300;          // ritmos.json no crece sin fin: se olvidan las que hace más tiempo no suenan (~6 MB como mucho)
 
 export class Ritmo {

@@ -165,6 +165,7 @@ const server = http.createServer((req, res) => {
   });
 });
 wss = new WebSocketServer({ server });
+wss.on('error', () => {});   // el error de puerto ocupado ya lo avisa el servidor
 wss.on('connection', (ws, req) => {
   // solo páginas abiertas en esta PC
   const origen = req.headers.origin || '';

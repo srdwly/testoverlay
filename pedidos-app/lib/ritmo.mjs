@@ -40,23 +40,32 @@ export class Ritmo {
   analizar(it) {
     this.ocupado = true; this.midiendo = it.video.id;
     const id = it.video.id, seg = (this.cfg.ritmoMinutos || 12) * 60;
-    const yt = spawn(this.cfg.ytdlp, ['-f', 'bestaudio/best', '-o', '-', '--quiet', '--no-warnings', '--no-part', '--no-playlist', 'https://www.youtube.com/watch?v=' + id],
+    // si la canción ya está en la memoria (es la que suena o la próxima precargada) se usa esa: no se baja dos veces
+    const mem = this.enMemoria && this.enMemoria(id);
+    const yt = mem ? null : spawn(this.cfg.ytdlp, ['-f', 'bestaudio/best', '-o', '-', '--quiet', '--no-warnings', '--no-part', '--no-playlist', 'https://www.youtube.com/watch?v=' + id],
       { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    let cancelado = false;
     const ff = spawn(this.cfg.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-t', String(seg), '-f', 'f32le', '-ac', '2', '-ar', '44100', 'pipe:1'],
       { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
     const py = spawn(this.python, [path.join(this.aqui, 'ritmo.py')], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    for (const p of [yt, ff, py]) { try { os.setPriority(p.pid, 10); } catch (e) {} p.on('error', () => {}); }
+    const procesos = [yt, ff, py].filter(Boolean);
+    for (const p of procesos) { try { os.setPriority(p.pid, 10); } catch (e) {} p.on('error', () => {}); }
     for (const s of [ff.stdin, py.stdin]) s.on('error', () => {});
-    yt.stdout.pipe(ff.stdin);
+    if (mem) {
+      // la precarga se descartó a medias (reordenaste la cola): se corta y se vuelve a intentar después
+      mem.on('error', () => { cancelado = true; for (const p of procesos) try { p.kill(); } catch (e) {} });
+      mem.pipe(ff.stdin);
+    } else yt.stdout.pipe(ff.stdin);
     ff.stdout.pipe(py.stdin);
-    ff.on('close', () => { try { yt.kill(); } catch (e) {} });
+    ff.on('close', () => { if (yt) try { yt.kill(); } catch (e) {} if (mem) mem.destroy(); });
     let out = '', err = '';
     py.stdout.on('data', d => { out += d; });
     py.stderr.on('data', d => { err = (err + d).slice(-1000); });
-    const reloj = setTimeout(() => { for (const p of [yt, ff, py]) try { p.kill(); } catch (e) {} }, 300000);
+    const reloj = setTimeout(() => { for (const p of procesos) try { p.kill(); } catch (e) {} }, 300000);
     py.on('close', () => {
       clearTimeout(reloj);
       this.ocupado = false; this.midiendo = null;
+      if (cancelado) return this.onCambio && this.onCambio();
       let r = null; try { r = JSON.parse(out.trim().split('\n').pop()); } catch (e) {}
       if (r && r.bombo) {
         r.t = Date.now();
@@ -64,7 +73,7 @@ export class Ritmo {
         const ids = Object.keys(this.cache);
         if (ids.length > MAX_GUARDADAS) ids.sort((a, b) => (this.cache[a].usada || this.cache[a].t || 0) - (this.cache[b].usada || this.cache[b].t || 0)).slice(0, ids.length - MAX_GUARDADAS).forEach(k => delete this.cache[k]);
         try { fs.writeFileSync(this.arch, JSON.stringify(this.cache)); } catch (e) {}
-        console.log(`🔥 ritmo listo: ${it.video.titulo || id} (${r.separador}, ${r.seg_total} s)`);
+        console.log(`🔥 ritmo listo: ${it.video.titulo || id} (${r.separador}, ${r.seg_total} s${mem ? ', de la precarga' : ''})`);
       } else {
         it.ritmoFallo = true;
         console.log(`🔥 no pude analizar el ritmo de ${it.video.titulo || id}: ${(r && (r.error || r.estado)) || err.trim().split('\n').pop() || 'sin respuesta'}`);

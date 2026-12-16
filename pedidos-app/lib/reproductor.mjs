@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import http from 'node:http';
+import { PassThrough } from 'node:stream';
 
 const ADELANTO_S = 0.08;                 // cuánto se adelanta el envío al reloj (colchón para la pestaña)
 
@@ -49,8 +50,20 @@ export class Reproductor extends EventEmitter {
   soltar(d) {
     if (!d) return;
     try { d.yt.kill(); } catch (e) {}
-    for (const r of d.oyentes) try { r.end(); } catch (e) {}
+    for (const r of d.oyentes) try { r.soltada ? r.destroy(new Error('soltada')) : r.end(); } catch (e) {}
     d.trozos = [];                         // se libera la memoria
+  }
+  // El audio comprimido de un video que ya está en la memoria (sonando o precargado), para analizarlo
+  // sin bajarlo otra vez. Si la precarga se descarta a medias, el flujo termina con error 'soltada'.
+  enMemoria(id) {
+    const d = [this.descarga, this.precarga].find(x => x && x.id === id && !x.error && (x.trozos.length || !x.fin));
+    if (!d) return null;
+    const s = new PassThrough();
+    s.soltada = true;
+    for (const c of d.trozos) s.write(c);
+    if (d.fin) s.end();
+    else { d.oyentes.add(s); s.on('close', () => d.oyentes.delete(s)); }
+    return s;
   }
   get precargada() { const p = this.precarga; return p ? { id: p.id, lista: p.fin && !p.error, kb: Math.round(p.trozos.reduce((a, c) => a + c.length, 0) / 1024) } : null; }
 

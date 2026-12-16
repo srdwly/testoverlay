@@ -149,10 +149,14 @@ export class Cola extends EventEmitter {
   vaciar() { this.items = []; this.cambio(); }
 
   // saca el siguiente listo para sonar
-  siguiente() {
-    const i = this.items.findIndex(x => x.estado === 'lista');
-    if (i < 0) return null;
-    const [it] = this.items.splice(i, 1);
+  // La que toca ahora: la primera de la cola (las que fallaron no cuentan)
+  primera() { return this.items.find(x => x.estado !== 'error') || null; }
+
+  // saca de la cola la canción que va a sonar
+  sacar(it) {
+    const i = this.items.indexOf(it);
+    if (i < 0 || it.estado !== 'lista') return null;
+    this.items.splice(i, 1);
     this.actual = it;
     this.historial.push({ videoId: it.video.id, titulo: it.video.titulo, nombre: it.nombre, t: Date.now() });
     this.cambio();

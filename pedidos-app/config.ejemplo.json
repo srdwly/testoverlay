@@ -19,7 +19,7 @@
   "frecuencia": 48000,
   "volumen": 0.7,
   "normalizar": true,
-  "reproduccionAuto": true,
+  "autoAlIniciar": false,
   "mostrarSonando": true,
   "pausaEntreCanciones": 2,
 

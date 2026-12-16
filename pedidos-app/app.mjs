@@ -92,9 +92,32 @@ cola.on('cambio', () => {
 });
 
 let esperaHasta = 0;
-// Solo arranca a mano: si no suena nada (o está en pausa) y llega un pedido, espera a que aprietes ▶ Reproducir.
-// Una vez en marcha, pasa sola a la siguiente mientras haya canciones listas.
+// Por defecto es MANUAL: cada canción empieza solo cuando aprietas ▶ (así eliges si usas el audio de la app
+// o tu propio backing; si la tocaste con el tuyo, ⏭ Saltar la saca de la cola).
+// Con "Reproducción automática" activada, después de ▶ pasa sola a la siguiente hasta que se acabe la cola
+// o llegue una que tocas tú. Siempre arranca en manual al abrir la app ("autoAlIniciar": true lo cambia).
+cfg.reproduccionAuto = cfg.autoAlIniciar === true;
 let enMarcha = false;
+function tocar(it) {
+  if (!cola.sacar(it)) return false;
+  if (rep.sonando) rep.detener(false), cola.terminoActual();
+  rep.pausado = false;
+  it.cents = tonoDe(it); rep.tocar(it);
+  if (it.cents) aviso(`🎚 Tono guardado: ${it.cents > 0 ? '+' : ''}${it.cents} centavos`);
+  return true;
+}
+function tocarPrimera() {
+  const it = cola.primera();
+  if (!it) { aviso('La cola está vacía'); return false; }
+  if (it.estado === 'manual') { aviso(`🎸 Te toca tocar a ti: ${it.repertorio ? it.repertorio.title : it.busqueda}. Cuando termines, ✓ o ⏭ Saltar.`); return false; }
+  if (it.estado !== 'lista') { aviso(`Todavía estoy buscando "${it.busqueda}" en YouTube…`); return false; }
+  return tocar(it);
+}
+function saltarPrimera() {
+  const it = cola.primera(); if (!it) return;
+  aviso(`⏭ Saltada (la tocaste tú): ${it.repertorio ? it.repertorio.title : it.video?.titulo || it.busqueda}`);
+  cola.tocada(it.id);
+}
 rep.on('empieza', it => aviso(`▶ Sonando: ${it.video.titulo} (pidió ${it.nombre})`));
 rep.on('termina', () => { cola.terminoActual(); if (!cfg.reproduccionAuto) enMarcha = false; esperaHasta = Date.now() + (cfg.pausaEntreCanciones || 0) * 1000; });
 // Avisa si yt-dlp está viejo (YouTube cambia seguido y las versiones viejas dejan de funcionar)
@@ -113,19 +136,20 @@ rep.on('error', (it, msg) => {
 rep.on('estado', () => difundir());
 
 setInterval(() => {
-  if (enMarcha && !rep.sonando && !rep.pausado && Date.now() >= esperaHasta) {
-    const it = cola.siguiente();
-    if (!it && !cola.items.some(x => x.estado === 'buscando')) { enMarcha = false; difundir(); }   // se acabó la cola: queda detenido
-    if (it) { it.cents = tonoDe(it); rep.tocar(it); if (it.cents) aviso(`🎚 Tono guardado: ${it.cents > 0 ? '+' : ''}${it.cents} centavos`); }
+  if (cfg.reproduccionAuto && enMarcha && !rep.sonando && !rep.pausado && Date.now() >= esperaHasta) {
+    const it = cola.primera();
+    if (!it || it.estado === 'manual') { enMarcha = false; if (it) tocarPrimera(); difundir(); }   // se acabó la cola o te toca a ti
+    else if (it.estado === 'lista') tocar(it);                                                       // (si está buscando, espera)
   }
 }, 400);
 
 // ---------- acciones (panel y comandos del chat) ----------
 function accion(a) {
   switch (a.a) {
-    case 'saltar': rep.saltar(); break;
+    case 'saltar': if (rep.sonando) rep.saltar(); else saltarPrimera(); break;     // sin nada sonando: la primera la tocaste tú
     case 'pausa': if (rep.sonando) rep.pausar(true); else enMarcha = false; break;
-    case 'sigue': if (rep.sonando) { if (rep.pausado) rep.pausar(false); } else { rep.pausado = false; enMarcha = true; esperaHasta = 0; difundir(); } break;
+    case 'sigue': if (rep.sonando) { if (rep.pausado) rep.pausar(false); } else { esperaHasta = 0; enMarcha = tocarPrimera() && cfg.reproduccionAuto; } break;
+    case 'tocarYa': { const it = cola.items.find(x => x.id === +a.id); if (it && tocar(it)) enMarcha = !!cfg.reproduccionAuto; break; }
     case 'vol': rep.vol = Math.max(0, Math.min(1.5, +a.v || 0)); break;
     case 'quitar': cola.quitar(+a.id); break;
     case 'quitarPos': cola.quitarPos(+a.n); break;
@@ -135,7 +159,7 @@ function accion(a) {
     case 'agregar': if (a.q && String(a.q).trim()) cola.agregar({ uid: 'panel-' + Date.now(), nombre: a.nombre || 'Rodrigo', texto: String(a.q) }, String(a.q).trim().slice(0, 120), 'manual'); break;
     case 'agregarDeChat': { const m = chat.find(x => x.k === a.k); if (m) { registrar({ tipo: 'faltó', usuario: m.uid, mensaje: m.texto, busqueda: a.q || m.texto }); m.pedido = a.q || m.texto; cola.agregar(m, String(a.q || m.texto).slice(0, 120), 'manual'); } break; }
     case 'falso': { const it = cola.items.find(x => x.id === +a.id); if (it) registrar({ tipo: 'falso', usuario: it.uid, mensaje: it.original, busqueda: it.busqueda, fuente: it.fuente }); cola.quitar(+a.id); break; }
-    case 'auto': cfg.reproduccionAuto = !!a.v; break;
+    case 'auto': cfg.reproduccionAuto = !!a.v; enMarcha = cfg.reproduccionAuto && rep.sonando; break;
     case 'sonando': cfg.mostrarSonando = !!a.v; break;
     case 'tono': { const it = cola.actual; if (!it) break; const c = Math.max(-300, Math.min(300, Math.round(+a.v || 0))); guardarTono(it, c); rep.cambiarTono(c); break; }
     case 'detector': cfg.detector = a.v === 'ia' ? 'ia' : 'reglas'; break;

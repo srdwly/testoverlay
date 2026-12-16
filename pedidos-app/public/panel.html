@@ -54,7 +54,7 @@
   <span id="tf" class="pill mal">TikFinity ✗</span>
   <span id="det" class="pill">Detector</span>
   <span id="ia" class="pill">IA: $0.000</span>
-  <span class="pill"><label><input type="checkbox" id="auto"> Reproducir automáticamente</label></span>
+  <span class="pill"><label title="Apagado (normal): cada canción empieza cuando aprietas ▶. Encendido: pasa sola a la siguiente."><input type="checkbox" id="auto"> Reproducción automática</label></span>
   <span class="pill"><label><input type="checkbox" id="usaIA"> Detectar con IA</label></span>
   <span class="pill"><label><input type="checkbox" id="verSonando"> "Sonando" en el overlay</label></span>
   <span id="audio" class="pill"><label><input type="checkbox" id="oir"> 🔊 Sonido en esta pestaña</label> <span id="audioTxt"></span></span>
@@ -181,11 +181,14 @@ function pintar() {
   $('ia').textContent = `IA: ${S.ia.llamadas} consultas · $${S.ia.costo.toFixed(3)}`;
   $('auto').checked = S.auto; $('verSonando').checked = S.mostrarSonando; $('usaIA').checked = S.detector === 'ia'; $('usaIA').disabled = !S.hayClave;
   if (!arrastrandoVol) { $('vol').value = Math.round(S.vol * 100); $('volTxt').textContent = Math.round(S.vol * 100) + '%'; }
-  $('pausa').textContent = S.pausado ? '▶ Seguir' : S.actual ? '⏸ Pausa' : S.enMarcha ? '⏸ Detener' : '▶ Reproducir';
-  $('pausa').className = !S.actual && !S.enMarcha && S.items.some(x => x.estado === 'lista') ? 'verde' : '';
+  const prim = S.items.find(x => x.estado !== 'error');
+  $('pausa').textContent = S.pausado ? '▶ Seguir' : S.actual ? '⏸ Pausa' : '▶ Reproducir';
+  $('pausa').className = !S.actual && prim && prim.estado === 'lista' ? 'verde' : '';
+  $('saltar').textContent = S.actual ? '⏭ Saltar' : '⏭ Saltar (la toqué yo)';
+  $('saltar').disabled = !S.actual && !prim;
   const a = S.actual;
   $('sonando').innerHTML = a ? `<div class="tit">${a.sombrero ? '🎩 ' : ''}${esc(a.video.titulo)}</div>
-    <div class="sub">pidió <b>${esc(a.nombre)}</b> · “${esc(a.original)}” · ${mmss(a.pos)} / ${mmss(a.video.duracion)}</div>` : `<div class="vacio">${S.enMarcha ? 'Esperando el próximo pedido…' : 'Detenido: aprieta ▶ Reproducir para empezar'}</div>`;
+    <div class="sub">pidió <b>${esc(a.nombre)}</b> · “${esc(a.original)}” · ${mmss(a.pos)} / ${mmss(a.video.duracion)}</div>` : `<div class="vacio">${!prim ? 'Nada sonando' : prim.estado === 'manual' ? '🎸 La primera de la cola la tocas tú: al terminar, ⏭ Saltar' : '▶ Reproducir toca la primera de la cola con el audio de la app · ⏭ Saltar si la tocaste con tu backing'}</div>`;
   if (Date.now() - tonoLocalT > 1500) { centsAct = a ? a.cents || 0 : 0; }
   $('cents').textContent = (centsAct > 0 ? '+' : '') + centsAct + ' ¢';
   document.querySelectorAll('.tono button').forEach(b => b.disabled = !a);
@@ -200,7 +203,7 @@ function pintar() {
       ${it.estado === 'manual' ? '<span class="orig">🎸 la pones tú (no se busca en YouTube)</span>' : it.estado === 'buscando' ? '<span class="orig">buscando…</span>' : it.video ? `<span class="video">▶ <a href="https://www.youtube.com/watch?v=${esc(it.video.id)}" target="_blank">${esc(it.video.titulo)}</a> · ${mmss(it.video.duracion)}</span>` : ''}
       ${it.error ? `<div class="err">✖ ${esc(it.error)}</div>` : ''}</td>
     <td class="acc">${it.estado === 'manual' ? `<button class="chico verde" title="Ya la toqué: sacar de la cola" onclick="enviar({a:'tocada',id:${it.id}})">✓</button> ` : ''}<span class="flechas" style="display:inline-block;vertical-align:middle"><button class="chico" title="Subir uno" onclick="enviar({a:'mover',id:${it.id},pos:${i - 1}})" ${i ? '' : 'disabled'}>▲</button><button class="chico" title="Bajar uno" onclick="enviar({a:'mover',id:${it.id},pos:${i + 1}})" ${i < S.items.length - 1 ? '' : 'disabled'}>▼</button></span>
-      <button class="chico" title="Subir al tope" onclick="enviar({a:'subir',id:${it.id}})">⬆</button>
+      ${it.estado === 'lista' ? `<button class="chico verde" title="Tocar esta ahora con el audio de la app" onclick="enviar({a:'tocarYa',id:${it.id}})">▶</button> ` : ''}<button class="chico" title="Subir al tope" onclick="enviar({a:'subir',id:${it.id}})">⬆</button>
       <button class="chico" title="Corregir búsqueda" onclick="editar(${it.id})">✎</button>
       <button class="chico rojo" title="No era un pedido / quitar" onclick="enviar({a:'falso',id:${it.id}})">✕</button></td></tr>`).join('')
     : '<tr><td class="vacio">La cola está vacía</td></tr>';
@@ -234,7 +237,7 @@ function tonoA(c) { centsAct = Math.max(-300, Math.min(300, c)); tonoLocalT = Da
 function tono(d) { tonoA(centsAct + d); }
 function editar(id) { const it = S.items.find(x => x.id === id); const q = prompt('Búsqueda en YouTube:', it ? it.busqueda : ''); if (q) enviar({ a: 'editar', id, q }); }
 function deChat(k) { const m = S.chat.find(x => x.k === k); const q = prompt('¿Qué busco en YouTube?', m ? m.texto : ''); if (q) enviar({ a: 'agregarDeChat', k, q }); }
-$('pausa').onclick = () => enviar({ a: S && (S.pausado || (!S.actual && !S.enMarcha)) ? 'sigue' : 'pausa' });
+$('pausa').onclick = () => enviar({ a: S && (S.pausado || !S.actual) ? 'sigue' : 'pausa' });
 $('saltar').onclick = () => enviar({ a: 'saltar' });
 $('vol').oninput = e => { arrastrandoVol = true; $('volTxt').textContent = e.target.value + '%'; enviar({ a: 'vol', v: e.target.value / 100 }); };
 $('vol').onchange = () => { arrastrandoVol = false; };

@@ -4,7 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { WebSocket, WebSocketServer } from 'ws';
 import { ReaStreamSender } from './lib/reastream.mjs';
 import { Reproductor } from './lib/reproductor.mjs';
@@ -32,6 +32,19 @@ const SOMBRERO = (cfg.sombrero || []).map(s => s.toLowerCase());
 let difT = null, wss = null;   // (se usan antes de crear el servidor)
 const avisos = [];
 function aviso(t) { const a = { t: Date.now(), texto: t }; avisos.push(a); if (avisos.length > 40) avisos.shift(); console.log('•', t); difundir(); }
+
+// ¿ffmpeg trae rubberband? (mejor calidad para cambiar el tono)
+execFile(cfg.ffmpeg, ['-hide_banner', '-filters'], { windowsHide: true }, (e, out) => { cfg.rubberband = cfg.filtroTono !== 'simple' && /\brubberband\b/.test(String(out || '')); });
+
+// Tono guardado por canción (en centavos): se recuerda para la próxima vez que la pidan
+const ARCH_TONO = path.join(AQUI, 'ajustes-tono.json');
+let tonos = {}; try { tonos = JSON.parse(fs.readFileSync(ARCH_TONO, 'utf8')); } catch (e) {}
+const claveTono = it => it.repertorio ? `rep:${it.repertorio.style}:${it.repertorio.band}:${it.repertorio.title}`.toLowerCase() : it.video ? `yt:${it.video.id}` : '';
+const tonoDe = it => tonos[claveTono(it)] || tonos[it.video ? `yt:${it.video.id}` : ''] || 0;
+function guardarTono(it, cents) {
+  for (const k of new Set([claveTono(it), it.video ? `yt:${it.video.id}` : ''])) if (k) { if (cents) tonos[k] = cents; else delete tonos[k]; }
+  try { fs.writeFileSync(ARCH_TONO, JSON.stringify(tonos, null, 1)); } catch (e) {}
+}
 
 const emisor = new ReaStreamSender({ host: cfg.reastream.host, port: cfg.reastream.puerto, identificador: cfg.reastream.identificador, frecuencia: cfg.reastream.frecuencia });
 const rep = new Reproductor(cfg, emisor);
@@ -87,7 +100,7 @@ rep.on('estado', () => difundir());
 setInterval(() => {
   if (cfg.reproduccionAuto && !rep.sonando && !rep.pausado && Date.now() >= esperaHasta) {
     const it = cola.siguiente();
-    if (it) rep.tocar(it);
+    if (it) { it.cents = tonoDe(it); rep.tocar(it); if (it.cents) aviso(`🎚 Tono guardado: ${it.cents > 0 ? '+' : ''}${it.cents} centavos`); }
   }
 }, 400);
 
@@ -107,6 +120,7 @@ function accion(a) {
     case 'falso': { const it = cola.items.find(x => x.id === +a.id); if (it) registrar({ tipo: 'falso', usuario: it.uid, mensaje: it.original, busqueda: it.busqueda, fuente: it.fuente }); cola.quitar(+a.id); break; }
     case 'auto': cfg.reproduccionAuto = !!a.v; break;
     case 'sonando': cfg.mostrarSonando = !!a.v; break;
+    case 'tono': { const it = cola.actual; if (!it) break; const c = Math.max(-300, Math.min(300, Math.round(+a.v || 0))); guardarTono(it, c); rep.cambiarTono(c); break; }
     case 'detector': cfg.detector = a.v === 'ia' ? 'ia' : 'reglas'; break;
     case 'vaciar': cola.vaciar(); break;
     case 'tocada': cola.tocada(+a.id); break;
@@ -198,7 +212,8 @@ wss.on('connection', (ws, req) => {
 function estado() {
   const a = cola.actual;
   return {
-    actual: a ? { ...a, pos: rep.posicion } : null,
+    actual: a ? { ...a, pos: rep.posicion, cents: a.cents || 0 } : null,
+    tonos: Object.fromEntries(cola.items.map(x => [x.id, tonoDe(x)]).filter(x => x[1])),
     items: cola.items, pausado: rep.pausado, vol: rep.vol, auto: !!cfg.reproduccionAuto, mostrarSonando: cfg.mostrarSonando !== false,
     detector: detector.modo, hayClave: !!cfg.claveAnthropic, tikfinity: tfConectado,
     avisos: avisos.slice(-15), chat: chat.slice(-30),

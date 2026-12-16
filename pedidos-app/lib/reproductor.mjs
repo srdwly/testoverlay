@@ -1,10 +1,10 @@
-// Reproductor: yt-dlp baja el audio en streaming → ffmpeg lo decodifica en memoria → ReaStream.
-// No se escribe nada en el disco.
+// Reproductor: yt-dlp baja el audio comprimido a la MEMORIA (nunca al disco) → ffmpeg lo decodifica
+// (iguala volumen + cambia el tono) → ReaStream. El tono se puede cambiar mientras suena.
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import http from 'node:http';
 
-const MAX_BUF_S = 12, MIN_BUF_S = 6;     // cuánto audio decodificado se guarda en memoria
-const ADELANTO_S = 0.08;                 // cuánto se adelanta el envío al reloj (colchón)
+const ADELANTO_S = 0.08;                 // cuánto se adelanta el envío al reloj (colchón para ReaStream)
 
 export class Reproductor extends EventEmitter {
   constructor(cfg, emisor) {
@@ -12,58 +12,118 @@ export class Reproductor extends EventEmitter {
     this.cfg = cfg; this.emisor = emisor;
     this.sr = cfg.reastream.frecuencia; this.ch = 2;
     this.vol = cfg.volumen; this.pausado = false;
-    this.actual = null;
+    this.actual = null; this.descarga = null;
     this.reloj = setInterval(() => this.tick(), 5);
+    // ffmpeg lee el audio desde aquí (http local): así su entrada estándar queda libre para cambiar el tono en vivo
+    this.srv = http.createServer((req, res) => this.servir(req, res));
+    this.srvListo = new Promise(ok => this.srv.listen(0, '127.0.0.1', ok));
   }
 
   get sonando() { return !!this.actual; }
   get posicion() { return this.actual ? this.actual.enviados / this.sr : 0; }
+  // colchón de audio ya decodificado: chico si se puede cambiar el tono en vivo (para que el cambio se oiga al toque)
+  get maxBuf() { return this.cfg.rubberband ? 0.3 : 8; }
+  get minBuf() { return this.cfg.rubberband ? 0.15 : 4; }
 
-  tocar(item) {
-    this.detener(false);
+  // ---------- descarga a memoria ----------
+  bajar(item) {
+    const d = { id: item.video.id, trozos: [], fin: false, error: '', oyentes: new Set() };
     const url = 'https://www.youtube.com/watch?v=' + item.video.id;
-    const yt = spawn(this.cfg.ytdlp, ['-f', 'bestaudio/best', '-o', '-', '--quiet', '--no-warnings', '--no-part', '--no-playlist', url],
+    d.yt = spawn(this.cfg.ytdlp, ['-f', 'bestaudio/best', '-o', '-', '--quiet', '--no-warnings', '--no-part', '--no-playlist', url],
       { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    const filtros = this.cfg.normalizar ? ['-af', 'loudnorm=I=-16:TP=-1.5:LRA=11'] : [];
-    const ff = spawn(this.cfg.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', ...filtros,
-      '-f', 'f32le', '-ac', '2', '-ar', String(this.sr), 'pipe:1'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    yt.stdout.pipe(ff.stdin);
-    ff.stdin.on('error', () => {});
-    yt.stdout.on('error', () => {});
-    let errTxt = '';
-    yt.stderr.on('data', d => { errTxt += d; if (errTxt.length > 4000) errTxt = errTxt.slice(-4000); });
-    ff.stderr.on('data', d => { errTxt += d; if (errTxt.length > 4000) errTxt = errTxt.slice(-4000); });
+    d.yt.stdout.on('data', c => { d.trozos.push(c); for (const r of d.oyentes) r.write(c); });
+    d.yt.stderr.on('data', t => { d.error = (d.error + t).slice(-2000); });
+    d.yt.on('error', e => { d.error = 'no encuentro yt-dlp (' + e.message + ')'; });
+    d.yt.on('close', () => { d.fin = true; for (const r of d.oyentes) r.end(); d.oyentes.clear(); });
+    return d;
+  }
+  servir(req, res) {
+    const d = this.descarga;
+    if (!d || req.url !== '/' + d.id) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+    for (const c of d.trozos) res.write(c);
+    if (d.fin) return res.end();
+    d.oyentes.add(res);
+    res.on('close', () => d.oyentes.delete(res));
+  }
 
-    const a = this.actual = { item, yt, ff, cola: [], enCola: 0, resto: null, fin: false, enviados: 0, inicio: 0, base: 0, fade: null, gain: 0 };
+  // ---------- tono ----------
+  razon(cents) { return Math.pow(2, (cents || 0) / 1200); }
+  filtros(item) {
+    const f = [];
+    if (this.cfg.normalizar) f.push('loudnorm=I=-16:TP=-1.5:LRA=11');
+    const r = this.razon(item.cents);
+    if (this.cfg.rubberband) f.push(`rubberband=pitch=${r.toFixed(6)}:pitchq=quality`);   // va al final: el cambio en vivo se oye sin demora
+    else if (item.cents) f.push(`aresample=${this.sr}`, `asetrate=${Math.round(this.sr * r)}`, `aresample=${this.sr}`, `atempo=${(1 / r).toFixed(6)}`);
+    return f;
+  }
+
+  cambiarTono(cents) {
+    const a = this.actual;
+    if (!a) return;
+    a.item.cents = cents;
+    clearTimeout(this.tonoT);
+    this.tonoT = setTimeout(() => {
+      if (this.actual !== a) return;
+      if (this.cfg.rubberband) {
+        // comando en vivo a ffmpeg: tecla "c" y luego "<filtro> <tiempo> <comando> <valor>"
+        try { a.ff.stdin.write('c'); setTimeout(() => { try { a.ff.stdin.write(`rubberband -1 pitch ${this.razon(cents).toFixed(6)}\n`); } catch (e) {} }, 30); } catch (e) {}
+      } else this.decodificar(a.item, this.posicion);       // sin rubberband: se reinicia desde el mismo punto (corte breve)
+    }, 80);
+  }
+
+  // ---------- reproducción ----------
+  async tocar(item) {
+    this.detener(false);
+    await this.srvListo;
+    this.descarga = this.bajar(item);
+    this.decodificar(item, 0);
+    this.emit('empieza', item);
+  }
+
+  decodificar(item, desde) {
+    const previo = this.actual;
+    if (previo) this.matar(previo, false);
+    const url = `http://127.0.0.1:${this.srv.address().port}/${item.video.id}`;
+    const f = this.filtros(item);
+    const ff = spawn(this.cfg.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-stdin', '-i', url,
+      ...(desde > 0 ? ['-ss', desde.toFixed(2)] : []), ...(f.length ? ['-af', f.join(',')] : []),
+      '-f', 'f32le', '-ac', '2', '-ar', String(this.sr), 'pipe:1'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    ff.stdin.on('error', () => {});
+    let errTxt = '';
+    ff.stderr.on('data', d => { errTxt = (errTxt + d).slice(-2000); });
+
+    const a = this.actual = { item, ff, cola: [], enCola: 0, resto: null, fin: false, enviados: Math.round(desde * this.sr), inicio: 0, base: 0, fade: null, gain: 0 };
     ff.stdout.on('data', chunk => {
       if (this.actual !== a) return;
       if (a.resto) { chunk = Buffer.concat([a.resto, chunk]); a.resto = null; }
       const util = chunk.length - (chunk.length % 8);
       if (util < chunk.length) a.resto = chunk.subarray(util);
       if (!util) return;
-      const f = new Float32Array(util / 4);
-      Buffer.from(f.buffer).set(chunk.subarray(0, util));
-      a.cola.push(f); a.enCola += f.length / 2;
-      if (a.enCola > MAX_BUF_S * this.sr) ff.stdout.pause();
+      const fl = new Float32Array(util / 4);
+      Buffer.from(fl.buffer).set(chunk.subarray(0, util));
+      a.cola.push(fl); a.enCola += fl.length / 2;
+      if (a.enCola > this.maxBuf * this.sr) ff.stdout.pause();
     });
-    ff.on('close', code => {
+    ff.on('close', () => {
       if (this.actual !== a) return;
       a.fin = true;
-      if (code && !a.enviados && !a.enCola) { this.emit('error', item, (errTxt.trim().split('\n').pop() || 'no se pudo reproducir')); this.terminar(a); }
+      if (!a.enCola && a.enviados <= Math.round(desde * this.sr)) {
+        const err = (this.descarga?.error || errTxt).trim().split('\n').pop() || 'no se pudo reproducir';
+        this.emit('error', item, err); this.terminar(a);
+      }
     });
-    yt.on('error', e => { if (this.actual === a) { this.emit('error', item, 'no encuentro yt-dlp (' + e.message + ')'); this.terminar(a); } });
     ff.on('error', e => { if (this.actual === a) { this.emit('error', item, 'no encuentro ffmpeg (' + e.message + ')'); this.terminar(a); } });
-    // fade in cortito para que no entre de golpe
-    a.fade = { desde: 0, hasta: 1, dur: 0.4 * this.sr, n: 0 };
-    this.emit('empieza', item);
+    a.fade = { desde: 0, hasta: 1, dur: (desde > 0 ? 0.15 : 0.4) * this.sr, n: 0 };
+    if (desde > 0) this.emit('estado');
   }
 
   tick() {
     const a = this.actual;
     if (!a || this.pausado) return;
     const ahora = performance.now() / 1000;
-    if (!a.inicio || !a.enCola) { a.inicio = ahora; a.base = a.enviados; }   // arranque o se vació el colchón: reinicia el reloj
-    if (!a.enCola) { if (a.fin) this.terminar(a); return; }
+    if (!a.inicio || !a.enCola) { a.inicio = ahora; a.base = a.enviados; }
+    if (!a.enCola) { if (a.fin) this.terminar(a); else if (a.ff.stdout.isPaused()) a.ff.stdout.resume(); return; }
     const debe = Math.floor((ahora - a.inicio + ADELANTO_S) * this.sr) + a.base;
     let falta = debe - a.enviados;
     if (falta <= 0) return;
@@ -78,9 +138,8 @@ export class Reproductor extends EventEmitter {
     }
     const frames = o / 2;
     a.enCola -= frames;
-    // volumen + fundidos
     for (let i = 0; i < frames; i++) {
-      let g = 1;
+      let g;
       if (a.fade) {
         const fd = a.fade;
         g = fd.desde + (fd.hasta - fd.desde) * Math.min(1, fd.n / fd.dur); fd.n++;
@@ -91,12 +150,11 @@ export class Reproductor extends EventEmitter {
     }
     this.emisor.enviar(frames === falta ? salida : salida.subarray(0, frames * 2));
     a.enviados += frames;
-    if (a.enCola < MIN_BUF_S * this.sr && a.ff.stdout.isPaused()) a.ff.stdout.resume();
+    if (a.enCola < this.minBuf * this.sr && a.ff.stdout.isPaused()) a.ff.stdout.resume();
   }
 
   pausar(si) { this.pausado = si; if (!si && this.actual) this.actual.inicio = 0; this.emit('estado'); }
 
-  // saltar con fundido de salida corto
   saltar() {
     const a = this.actual;
     if (!a) return;
@@ -106,18 +164,22 @@ export class Reproductor extends EventEmitter {
 
   terminar(a) {
     if (this.actual !== a) return;
-    this.matar(a); this.actual = null;
+    this.matar(a, true); this.actual = null;
     this.emit('termina', a.item);
   }
 
-  detener(avisar = true) { const a = this.actual; if (!a) return; this.matar(a); this.actual = null; if (avisar) this.emit('termina', a.item); }
+  detener(avisar = true) { const a = this.actual; if (!a) return; this.matar(a, true); this.actual = null; if (avisar) this.emit('termina', a.item); }
 
-  matar(a) {
-    try { a.yt.stdout.unpipe(); } catch (e) {}
-    try { a.yt.kill(); } catch (e) {}
+  matar(a, tambienDescarga) {
     try { a.ff.kill(); } catch (e) {}
     a.cola = []; a.enCola = 0;
+    if (tambienDescarga && this.descarga) {
+      const d = this.descarga; this.descarga = null;
+      try { d.yt.kill(); } catch (e) {}
+      for (const r of d.oyentes) try { r.end(); } catch (e) {}
+      d.trozos = [];                       // se libera la memoria
+    }
   }
 
-  cerrar() { clearInterval(this.reloj); this.detener(false); }
+  cerrar() { clearInterval(this.reloj); this.detener(false); try { this.srv.close(); } catch (e) {} }
 }

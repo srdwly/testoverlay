@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const MAX_GUARDADAS = 300;          // ritmos.json no crece sin fin: se olvidan las más viejas (~6 MB como mucho)
+const MAX_GUARDADAS = 300;          // ritmos.json no crece sin fin: se olvidan las que hace más tiempo no suenan (~6 MB como mucho)
 
 export class Ritmo {
   constructor(cfg, aqui, aviso) {
@@ -23,7 +23,8 @@ export class Ritmo {
     });
   }
 
-  de(id) { return this.cache[id] || null; }
+  // al pedirla el overlay (está sonando) se marca como usada: las que se repiten no se olvidan
+  de(id) { const r = this.cache[id]; if (r) r.usada = Date.now(); return r || null; }
   estadoDe(id) { const r = this.cache[id]; return r ? (r.bombo ? 'listo' : r.estado) : (this.midiendo === id ? 'analizando' : null); }
 
   // Toma el primer pedido sin analizar: la que suena primero, después la cola en orden
@@ -61,7 +62,7 @@ export class Ritmo {
         r.t = Date.now();
         this.cache[id] = r;
         const ids = Object.keys(this.cache);
-        if (ids.length > MAX_GUARDADAS) ids.sort((a, b) => (this.cache[a].t || 0) - (this.cache[b].t || 0)).slice(0, ids.length - MAX_GUARDADAS).forEach(k => delete this.cache[k]);
+        if (ids.length > MAX_GUARDADAS) ids.sort((a, b) => (this.cache[a].usada || this.cache[a].t || 0) - (this.cache[b].usada || this.cache[b].t || 0)).slice(0, ids.length - MAX_GUARDADAS).forEach(k => delete this.cache[k]);
         try { fs.writeFileSync(this.arch, JSON.stringify(this.cache)); } catch (e) {}
         console.log(`🔥 ritmo listo: ${it.video.titulo || id} (${r.separador}, ${r.seg_total} s)`);
       } else {

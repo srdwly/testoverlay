@@ -81,7 +81,7 @@ Si no pones clave, la app usa reglas: detecta "pon …", "toca …", "ponme …"
 Cierra la app y haz doble clic en `actualizar-app.bat`. Baja de GitHub solo los archivos que cambiaron. **No toca** tu `config.json` (con la clave), la cola guardada, los tonos guardados ni los registros.
 
 ## Si algo falla
-- **Una canción no suena o dice "no se pudo reproducir":** YouTube cambió algo. Ejecuta `actualizar-yt-dlp.bat`.
+- **Una canción no suena o dice "no se pudo reproducir":** YouTube cambió algo. Ejecuta `actualizar-yt-dlp.bat`. Si yt-dlp dice *"You installed yt-dlp with pip"*, se actualiza con `python -m pip install -U "yt-dlp[default]"` (el .bat ya lo intenta).
 - **No se oye en REAPER:** revisa que el identificador sea `pedidos` en los dos lados, que el modo sea "Receive" y que la frecuencia coincida.
 - **El panel dice "TikFinity ✗":** abre TikFinity y espera unos segundos; la app se reconecta sola.
 

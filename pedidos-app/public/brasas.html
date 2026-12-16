@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Brasas</title>
+<!-- Overlay para OBS (fuente de navegador 1080x1920): http://localhost:8787/brasas.html
+     Brasas rojas que suben con el volumen de la canción que suena en la app de pedidos.
+     Reacciona SOLO a bombo (chispas), caja (ola roja) y fills de toms (erupción).
+     Opciones: ?retraso=150  ms que se atrasa la animación para calzar con el sonido (súbelo si las chispas se adelantan)
+               ?fuerza=1     intensidad general (0.5 = más suave, 1.5 = más fuerte)
+               ?alto=1       altura del calor de la base -->
+<style>html,body{margin:0;background:transparent;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+</head><body><canvas id="c" width="1080" height="1920"></canvas>
+<script>
+const P = new URLSearchParams(location.search);
+const RETRASO = (+P.get('retraso') || 150) / 1000, FUERZA = +P.get('fuerza') || 1, ALTO = +P.get('alto') || 1;
+const cv = document.getElementById('c'), g = cv.getContext('2d'), W = 1080, H = 1920;
+const ORO = '#ffc24a', ROJO2 = '#ff3b4f';
+
+// ---------- datos ----------
+let R = null, idR = null, pedido = 0;                   // ritmo de la canción que suena
+let base = 0, baseT = 0, corriendo = false, activo = 0;   // reloj local de la canción
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function env(l, t, tau) { let v = 0; for (let i = desde(l, t - tau * 6); i < l.length && l[i] <= t; i++) v += Math.exp(-(t - l[i]) / tau); return Math.min(v, 1.5); }
+function desde(l, t) { let a = 0, b = l.length; while (a < b) { const m = (a + b) >> 1; if (l[m] < t) a = m + 1; else b = m; } return a; }
+function curva(e, t, def) { if (!R || !e) return def; const x = t * R.fps, i = Math.max(0, Math.min(e.length - 2, Math.floor(x))), f = Math.min(1, Math.max(0, x - i)); return e[i] * (1 - f) + e[i + 1] * f; }
+function energia(t) { return curva(R && R.energia, t, .3); }
+function brillo(t) { return curva(R && R.brillo, t, .5); }
+function ahora() { return corriendo ? base + (performance.now() - baseT) / 1000 : base; }
+
+function recibir(s) {
+  const a = s.actual;
+  const ok = a && a.video && !a.manual;                 // si la tocas tú (manual) no hay audio que seguir
+  if (!ok) { corriendo = false; if (idR) { idR = null; R = null; } return; }
+  if (a.video.id !== idR) { idR = a.video.id; R = null; }
+  if (!R && a.ritmo === 'listo' && Date.now() - pedido > 2000) cargar(a.video.id);
+  const pos = a.pos - RETRASO, t = ahora();
+  corriendo = !s.pausado;
+  if (Math.abs(pos - t) > 0.25 || !baseT) { base = pos; baseT = performance.now(); }   // salto (cambio de canción, adelantar)
+  else { base = t + (pos - t) * 0.3; baseT = performance.now(); }                     // corrección suave
+}
+function cargar(id) {
+  pedido = Date.now();
+  fetch('/ritmo/' + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).then(d => { if (d && d.bombo && id === idR) R = d; }).catch(() => {});
+}
+function conectar() {
+  const ws = new WebSocket(`ws://${location.host}/`);
+  ws.onmessage = e => { if (typeof e.data === 'string') try { recibir(JSON.parse(e.data)); } catch (er) {} };
+  ws.onclose = () => { corriendo = false; idR = null; R = null; setTimeout(conectar, 2000); };
+}
+
+// ---------- dibujo ----------
+function dibujar(t, nivel) {
+  g.clearRect(0, 0, W, H);
+  if (nivel < 0.01) return;
+  const e = energia(t) * nivel * FUERZA;
+  const kb = R ? env(R.bombo, t, .15) * nivel : 0, br = brillo(t);
+  // calor en la base: sube con la energía y late con el bombo
+  const h = (200 + 480 * e + 110 * kb) * ALTO;
+  let gr = g.createLinearGradient(0, H, 0, H - h);
+  gr.addColorStop(0, `rgba(224,20,43,${Math.min(.9, (.45 + .35 * kb) * nivel)})`); gr.addColorStop(.5, `rgba(255,60,90,${.16 * nivel})`); gr.addColorStop(1, 'rgba(255,60,90,0)');
+  g.fillStyle = gr; g.fillRect(0, H - h, W, h);
+  // brasas que suben siempre (cantidad según la energía)
+  const N = Math.floor(25 + 130 * e);
+  for (let i = 0; i < N; i++) {
+    const r = rng(i * 97 + 1), vel = .1 + r() * .18 + .1 * br, ph = (t * vel + r()) % 1;
+    const x = r() * W + Math.sin(t * 1.3 + i) * 40 * ph, y = H - ph * H * .9;
+    g.globalAlpha = (1 - ph) * (.5 + .5 * r()) * nivel; g.fillStyle = r() < .2 + .4 * br ? ORO : ROJO2;
+    g.beginPath(); g.arc(x, y, 2 + r() * 5 * (1 - ph), 0, 7); g.fill();
+  }
+  if (R) {
+    // bombo: unas chispas que saltan
+    for (let k = desde(R.bombo, t - .8); k < R.bombo.length && R.bombo[k] <= t; k++) {
+      const tb = R.bombo[k], d = t - tb, r = rng(Math.floor(tb * 1000) + 5);
+      for (let i = 0; i < 3; i++) { const x = r() * W, vy = 500 + r() * 600; g.globalAlpha = (1 - d / .8) * nivel; g.fillStyle = ORO; g.beginPath(); g.arc(x + (r() - .5) * 80 * d, H - vy * d + 400 * d * d, 4, 0, 7); g.fill(); }
+    }
+    // caja: ola roja que sube desde la base
+    for (let k = desde(R.caja, t - .5); k < R.caja.length && R.caja[k] <= t; k++) {
+      const d = t - R.caja[k], q = (1 - d / .5) * nivel;
+      gr = g.createLinearGradient(0, H, 0, H - 500); gr.addColorStop(0, `rgba(255,59,79,${.55 * q})`); gr.addColorStop(1, 'rgba(255,59,79,0)');
+      g.globalAlpha = 1; g.fillStyle = gr; g.fillRect(0, H - 500 - 200 * d, W, 700);
+    }
+    // fill de toms: un chorro de chispas por golpe, de izquierda a derecha
+    for (const fl of R.fills) {
+      if (t < fl[0] || t > fl[fl.length - 1] + 2.2) continue;
+      fl.forEach((tg, k) => {
+        const d = t - tg; if (d < 0 || d > 2.2) return;
+        const r = rng(Math.floor(tg * 1000) + 9), x0 = W * (.15 + .7 * k / Math.max(1, fl.length - 1));
+        for (let i = 0; i < 45; i++) { const a = -Math.PI / 2 + (r() - .5) * .9, v = 700 + r() * 800; g.globalAlpha = Math.max(0, 1 - d / 2.2) * nivel; g.fillStyle = r() < .5 ? ORO : ROJO2; g.beginPath(); g.arc(x0 + Math.cos(a) * v * d, H + Math.sin(a) * v * d + 480 * d * d, 3 + r() * 5, 0, 7); g.fill(); }
+      });
+    }
+  }
+  g.globalAlpha = 1;
+}
+
+// aparece y se apaga suave (2 s) cuando empieza/termina o se pausa la música
+let ultimo = performance.now();
+function cuadro() {
+  const n = performance.now(), dt = (n - ultimo) / 1000; ultimo = n;
+  activo = Math.max(0, Math.min(1, activo + (corriendo ? dt : -dt) / 2));
+  dibujar(ahora(), activo);
+  requestAnimationFrame(cuadro);
+}
+window.__prueba = { recibir, dibujar, set R(v) { R = v; }, get R() { return R; } };   // para pruebas automáticas
+if (!P.has('sinconexion')) { conectar(); requestAnimationFrame(cuadro); }
+</script></body></html>

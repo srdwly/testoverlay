@@ -13,6 +13,7 @@ import { Detector } from './lib/detector.mjs';
 import { Cola } from './lib/cola.mjs';
 import { Repertorio, cargarRepertorio } from './lib/repertorio.mjs';
 import { Afinacion } from './lib/afinacion.mjs';
+import { Ritmo } from './lib/ritmo.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const ARCH_CFG = process.env.PEDIDOS_CONFIG || path.join(AQUI, 'config.json');
@@ -151,6 +152,11 @@ const afin = new Afinacion(cfg, AQUI, aviso);
 afin.onCambio = () => difundir();
 setInterval(() => afin.revisar([cola.actual, ...cola.items]), 2000);
 
+// Ritmo para el overlay de brasas (brasas.html): golpes y energía de cada pedido, analizados mientras espera
+const ritmo = new Ritmo(cfg, AQUI, aviso);
+ritmo.onCambio = () => difundir();
+setInterval(() => ritmo.revisar([cola.actual, ...cola.items]), 2000);
+
 // Precarga: la primera de la cola se baja a memoria mientras suena la actual (o mientras esperas para darle ▶)
 setInterval(() => { if (cfg.precargar !== false) { const p = cola.primera(); rep.precargar(p && p.estado === 'lista' ? p : null); } }, 1000);
 
@@ -257,6 +263,11 @@ conectarTikFinity();
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (p.startsWith('/ritmo/')) {                       // datos de golpes/energía de un video (los pide brasas.html)
+    const r = ritmo.de(p.slice(7));
+    res.writeHead(r ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(r ? JSON.stringify(r) : '{}');
+  }
   if (p === '/') p = '/panel.html';
   const f = path.join(AQUI, 'public', path.normalize(p).replace(/^([/\\])+/, ''));
   if (!f.startsWith(path.join(AQUI, 'public'))) { res.writeHead(403); return res.end(); }
@@ -285,7 +296,7 @@ wss.on('connection', (ws, req) => {
 function estado() {
   const a = cola.actual;
   return {
-    actual: a ? { ...a, pos: a.manual ? (Date.now() - a.desde) / 1000 : rep.posicion, cents: a.cents || 0 } : null,
+    actual: a ? { ...a, pos: a.manual ? (Date.now() - a.desde) / 1000 : rep.posicion, cents: a.cents || 0, ritmo: a.video ? ritmo.estadoDe(a.video.id) : null } : null,
     tonos: Object.fromEntries(cola.items.map(x => [x.id, tonoDe(x)]).filter(x => x[1])),
     items: cola.items, pausado: rep.pausado, enMarcha, vol: rep.vol, auto: !!cfg.reproduccionAuto, mostrarSonando: cfg.mostrarSonando !== false,
     detector: detector.modo, hayClave: !!cfg.claveAnthropic, tikfinity: tfConectado,
@@ -312,7 +323,7 @@ server.on('error', e => {
 });
 server.listen(cfg.puertoPanel, '127.0.0.1', () => {
   const url = `http://localhost:${cfg.puertoPanel}/`;
-  console.log(`\nPanel: ${url}\nOverlay para OBS: ${url}overlay.html\nEl sonido sale por la pestaña del panel (déjala abierta en Chrome)\nDetector: ${detector.modo}\n`);
+  console.log(`\nPanel: ${url}\nOverlay para OBS: ${url}overlay.html\nBrasas para OBS: ${url}brasas.html\nEl sonido sale por la pestaña del panel (déjala abierta en Chrome)\nDetector: ${detector.modo}\n`);
   if (cfg.abrirPanel && process.platform === 'win32') exec(`start "" "${url}"`);
 });
 

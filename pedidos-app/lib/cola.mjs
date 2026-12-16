@@ -16,7 +16,7 @@ export class Cola extends EventEmitter {
 
   cargar(e) {
     if (!e) return;
-    this.items = (e.items || []).filter(x => x.estado === 'lista').map(x => ({ ...x }));
+    this.items = (e.items || []).filter(x => x.estado === 'lista' || x.estado === 'manual').map(x => ({ tambien: [], ...x }));
     this.historial = e.historial || [];
     this.credito = e.credito || {};
     sigId = Math.max(sigId, ...this.items.map(x => x.id + 1), 1);
@@ -27,8 +27,14 @@ export class Cola extends EventEmitter {
   aviso(t) { this.emit('aviso', t); }
 
   // m = { uid, nombre, texto }
-  agregar(m, busqueda, fuente) {
+  // ref = canción del repertorio de cola-overlay (o null)
+  agregar(m, busqueda, fuente, ref = null) {
     const uid = norm(m.uid) || norm(m.nombre);
+    if (ref) {
+      busqueda = `${ref.band} - ${ref.title}`;
+      const ya = this.buscarDuplicado(x => x.repertorio && x.repertorio.style === ref.style && x.repertorio.num === ref.num && x.repertorio.band === ref.band);
+      if (ya) return this.sumarse(ya, m, uid);
+    }
     let it = this.items.find(x => x.uid === uid && uid);
     if (it && (this.cfg.unPedidoPorPersona !== false)) {
       if (norm(it.busqueda) === norm(busqueda)) {        // repitió el mismo pedido
@@ -36,12 +42,12 @@ export class Cola extends EventEmitter {
         if (this.usarCredito(uid)) { it.sombrero = true; this.ponerEnLugar(it); this.cambio(); }
         return it;
       }
-      it.busqueda = busqueda; it.original = m.texto; it.fuente = fuente; it.video = null; it.error = ''; it.t = Date.now();
+      it.busqueda = busqueda; it.original = m.texto; it.fuente = fuente; it.video = null; it.error = ''; it.t = Date.now(); it.repertorio = ref;
       this.aviso(`${m.nombre} cambió su pedido: ${busqueda}`);
       if (this.usarCredito(uid)) { it.sombrero = true; this.ponerEnLugar(it); }
     } else {
       if (this.items.length >= (this.cfg.colaMaxima || 30)) { this.aviso(`Cola llena, no entró: ${busqueda} (${m.nombre})`); return null; }
-      it = { id: sigId++, uid, nombre: m.nombre || m.uid || 'anónimo', original: m.texto, busqueda, fuente, sombrero: false, estado: 'buscando', video: null, error: '', t: Date.now() };
+      it = { id: sigId++, uid, nombre: m.nombre || m.uid || 'anónimo', original: m.texto, busqueda, fuente, repertorio: ref, tambien: [], sombrero: false, estado: 'buscando', video: null, error: '', t: Date.now() };
       if (this.usarCredito(uid)) it.sombrero = true;
       this.ponerEnLugar(it);
     }
@@ -59,23 +65,46 @@ export class Cola extends EventEmitter {
     } else this.items.push(it);
   }
 
+  modoDe(ref) { return ref ? ((this.cfg.repertorioModo || {})[ref.style] || 'lista') : 'youtube'; }
+
   async resolver(it) {
-    it.estado = 'buscando'; it.error = '';
+    it.error = '';
+    if (this.modoDe(it.repertorio) === 'lista') { it.estado = 'manual'; it.video = null; return this.cambio(); }   // la tocas tú aparte
+    it.estado = 'buscando';
     const pedida = it.busqueda;
     try {
-      const v = await this.buscar(pedida);
+      const v = await this.buscar(it.repertorio ? `${it.repertorio.band.split(' / ')[0]} ${it.repertorio.title}` : pedida);
       if (it.busqueda !== pedida || !this.items.includes(it)) return;     // cambió o lo borraron mientras buscaba
       const min = this.cfg.noRepetirMinutos ?? 60;
+      const otro = this.items.find(x => x !== it && x.video?.id === v.id);
+      if (otro) { this.items.splice(this.items.indexOf(it), 1); this.sumarse(otro, { nombre: it.nombre }, it.uid, it.sombrero); return; }
       const rep = this.historial.find(h => h.videoId === v.id && Date.now() - h.t < min * 60000)
-        || (this.actual && this.actual.video?.id === v.id)
-        || this.items.find(x => x !== it && x.video?.id === v.id);
-      if (rep) { it.estado = 'error'; it.video = v; it.error = 'ya sonó o ya está en la cola'; this.borrarLuego(it); }
+        || (this.actual && this.actual.video?.id === v.id);
+      if (rep) { it.estado = 'error'; it.video = v; it.error = 'ya sonó hace poco'; this.borrarLuego(it); }
       else { it.estado = 'lista'; it.video = v; }
     } catch (e) {
       if (it.busqueda !== pedida) return;
       it.estado = 'error'; it.error = e.message || String(e); this.borrarLuego(it);
     }
     this.cambio();
+  }
+
+  buscarDuplicado(f) { return this.items.find(f) || null; }
+
+  // Otra persona pidió la misma canción: se suma a ese pedido (+1) en vez de repetirla
+  sumarse(it, m, uid, conSombrero = false) {
+    if (it.uid !== uid && !it.tambien.includes(m.nombre)) { it.tambien.push(m.nombre); (it.tambienU ||= []).push(uid); }
+    if ((conSombrero || this.usarCredito(uid)) && !it.sombrero) { it.sombrero = true; this.ponerEnLugar(it); }
+    this.aviso(`➕ ${m.nombre} también pidió: ${it.repertorio ? it.repertorio.title : (it.video?.titulo || it.busqueda)}`);
+    this.cambio();
+    return it;
+  }
+
+  // Canción del repertorio que tocaste tú: sale de la cola
+  tocada(id) {
+    const it = this.items.find(x => x.id === id); if (!it) return;
+    this.historial.push({ videoId: '', titulo: it.busqueda, nombre: it.nombre, t: Date.now() });
+    this.quitar(id);
   }
 
   borrarLuego(it) { setTimeout(() => { if (it.estado === 'error') this.quitar(it.id); }, 60000); }
@@ -92,7 +121,7 @@ export class Cola extends EventEmitter {
   //   Si en sombreroEsperaSeg (120 s) no escribe nada nuevo, sube el pedido que ya tenía en la cola.
   sombrero(uid, nombre) {
     uid = norm(uid);
-    const it = this.items.find(x => x.uid === uid);
+    const it = this.items.find(x => x.uid === uid) || this.items.find(x => x.tambienU?.includes(uid));
     if (it && it.sombrero) return;
     if (it && Date.now() - it.t <= (this.cfg.sombreroPedidoPrevioSeg ?? 90) * 1000) {
       it.sombrero = true; this.ponerEnLugar(it);
@@ -103,7 +132,7 @@ export class Cola extends EventEmitter {
     this.aviso(`🎩 ${nombre} mandó Sombrero: su próximo pedido entra al tope`);
     setTimeout(() => {
       if (this.credito[uid] !== t) return;                 // ya lo usó
-      const viejo = this.items.find(x => x.uid === uid);
+      const viejo = this.items.find(x => x.uid === uid) || this.items.find(x => x.tambienU?.includes(uid));
       if (viejo && !viejo.sombrero) { delete this.credito[uid]; viejo.sombrero = true; this.ponerEnLugar(viejo); this.aviso(`🎩 ${nombre} no escribió otro pedido: sube el que ya tenía`); this.cambio(); }
     }, (this.cfg.sombreroEsperaSeg ?? 120) * 1000);
     this.cambio();

@@ -4,13 +4,14 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { WebSocket, WebSocketServer } from 'ws';
 import { ReaStreamSender } from './lib/reastream.mjs';
 import { Reproductor } from './lib/reproductor.mjs';
 import { buscar } from './lib/youtube.mjs';
 import { Detector } from './lib/detector.mjs';
 import { Cola } from './lib/cola.mjs';
+import { Repertorio, cargarRepertorio } from './lib/repertorio.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const ARCH_CFG = process.env.PEDIDOS_CONFIG || path.join(AQUI, 'config.json');
@@ -32,6 +33,19 @@ let difT = null, wss = null;   // (se usan antes de crear el servidor)
 const avisos = [];
 function aviso(t) { const a = { t: Date.now(), texto: t }; avisos.push(a); if (avisos.length > 40) avisos.shift(); console.log('•', t); difundir(); }
 
+// ¿ffmpeg trae rubberband? (mejor calidad para cambiar el tono)
+execFile(cfg.ffmpeg, ['-hide_banner', '-filters'], { windowsHide: true }, (e, out) => { cfg.rubberband = cfg.filtroTono !== 'simple' && /\brubberband\b/.test(String(out || '')); });
+
+// Tono guardado por canción (en centavos): se recuerda para la próxima vez que la pidan
+const ARCH_TONO = path.join(AQUI, 'ajustes-tono.json');
+let tonos = {}; try { tonos = JSON.parse(fs.readFileSync(ARCH_TONO, 'utf8')); } catch (e) {}
+const claveTono = it => it.repertorio ? `rep:${it.repertorio.style}:${it.repertorio.band}:${it.repertorio.title}`.toLowerCase() : it.video ? `yt:${it.video.id}` : '';
+const tonoDe = it => tonos[claveTono(it)] || tonos[it.video ? `yt:${it.video.id}` : ''] || 0;
+function guardarTono(it, cents) {
+  for (const k of new Set([claveTono(it), it.video ? `yt:${it.video.id}` : ''])) if (k) { if (cents) tonos[k] = cents; else delete tonos[k]; }
+  try { fs.writeFileSync(ARCH_TONO, JSON.stringify(tonos, null, 1)); } catch (e) {}
+}
+
 const emisor = new ReaStreamSender({ host: cfg.reastream.host, port: cfg.reastream.puerto, identificador: cfg.reastream.identificador, frecuencia: cfg.reastream.frecuencia });
 const rep = new Reproductor(cfg, emisor);
 const cola = new Cola(cfg, q => buscar(cfg, q));
@@ -47,12 +61,26 @@ function registrar(obj) {
   } catch (e) {}
 }
 
-const detector = new Detector(cfg, (m, busqueda, fuente) => {
-  m.pedido = busqueda;
-  registrar({ tipo: 'pedido', usuario: m.uid, nombre: m.nombre, mensaje: m.texto, busqueda, fuente });
-  const it = cola.agregar(m, busqueda, fuente);
-  if (it) aviso(`🎵 ${m.nombre} pidió: ${busqueda}${fuente === 'ia?' ? ' (no muy segura)' : ''}`);
-}, aviso);
+// Repertorio de cola-overlay (DISCO → solo a la lista; CUMBIA → YouTube; ver "repertorioModo")
+const repertorio = new Repertorio();
+async function recargarRepertorio() {
+  const est = await cargarRepertorio(cfg, path.join(AQUI, 'repertorio-cache.html'), path.join(AQUI, '..', 'cola-overlay.html'));
+  if (est.length) { repertorio.cargar(est); console.log(`Repertorio: ${est.map(s => `${s.label} ${s.list.length} (${(cfg.repertorioModo || {})[s.key] || 'lista'})`).join(', ')}`); }
+  else aviso('No pude leer el repertorio de cola-overlay; todo se busca en YouTube');
+}
+recargarRepertorio();
+setInterval(recargarRepertorio, 30 * 60000);
+
+function pedido(m, busqueda, fuente, ref = null) {
+  // si se parece lo suficiente a una canción del repertorio, es esa
+  if (!ref) { const r = repertorio.buscar(m.texto, false) || repertorio.buscar(busqueda, false); if (r) ref = r.ref; }
+  const nombreCancion = ref ? `${ref.title} (${ref.label} · ${ref.band})` : busqueda;
+  m.pedido = nombreCancion;
+  registrar({ tipo: 'pedido', usuario: m.uid, nombre: m.nombre, mensaje: m.texto, busqueda, fuente, repertorio: ref ? `${ref.style} ${ref.num}` : '' });
+  const it = cola.agregar(m, busqueda, fuente, ref);
+  if (it && !(it.tambien || []).includes(m.nombre)) aviso(`🎵 ${m.nombre} pidió: ${nombreCancion}${fuente === 'ia?' ? ' (no muy segura)' : ''}`);
+}
+const detector = new Detector(cfg, pedido, aviso);
 if (cfg.detector === 'ia' && !cfg.claveAnthropic) aviso('Sin clave de Anthropic en config.json: detecto pedidos con reglas (pon…, toca…, !cancion …)');
 
 cola.on('aviso', aviso);
@@ -72,7 +100,7 @@ rep.on('estado', () => difundir());
 setInterval(() => {
   if (cfg.reproduccionAuto && !rep.sonando && !rep.pausado && Date.now() >= esperaHasta) {
     const it = cola.siguiente();
-    if (it) rep.tocar(it);
+    if (it) { it.cents = tonoDe(it); rep.tocar(it); if (it.cents) aviso(`🎚 Tono guardado: ${it.cents > 0 ? '+' : ''}${it.cents} centavos`); }
   }
 }, 400);
 
@@ -91,8 +119,11 @@ function accion(a) {
     case 'agregarDeChat': { const m = chat.find(x => x.k === a.k); if (m) { registrar({ tipo: 'faltó', usuario: m.uid, mensaje: m.texto, busqueda: a.q || m.texto }); m.pedido = a.q || m.texto; cola.agregar(m, String(a.q || m.texto).slice(0, 120), 'manual'); } break; }
     case 'falso': { const it = cola.items.find(x => x.id === +a.id); if (it) registrar({ tipo: 'falso', usuario: it.uid, mensaje: it.original, busqueda: it.busqueda, fuente: it.fuente }); cola.quitar(+a.id); break; }
     case 'auto': cfg.reproduccionAuto = !!a.v; break;
+    case 'sonando': cfg.mostrarSonando = !!a.v; break;
+    case 'tono': { const it = cola.actual; if (!it) break; const c = Math.max(-300, Math.min(300, Math.round(+a.v || 0))); guardarTono(it, c); rep.cambiarTono(c); break; }
     case 'detector': cfg.detector = a.v === 'ia' ? 'ia' : 'reglas'; break;
     case 'vaciar': cola.vaciar(); break;
+    case 'tocada': cola.tocada(+a.id); break;
   }
   difundir();
 }
@@ -137,7 +168,11 @@ function conectarTikFinity() {
       if (texto.startsWith('!') && esMod && comando(texto)) return;
       const m = { k: chatK++, uid, nombre, texto, t: Date.now() };
       chat.push(m); if (chat.length > 60) chat.shift();
-      if (cfg.detectar !== false) detector.mensaje(m);
+      if (cfg.detectar !== false) {
+        const r = repertorio.buscar(texto);                 // canción del repertorio: al toque, sin preguntar a la IA
+        if (r) pedido(m, `${r.ref.band} - ${r.ref.title}`, 'repertorio', r.ref);
+        else detector.mensaje(m);
+      }
       difundir();
     } else if (msg.event === 'gift') {
       if (d.repeatEnd === false) return;                    // esperar fin del combo
@@ -177,8 +212,9 @@ wss.on('connection', (ws, req) => {
 function estado() {
   const a = cola.actual;
   return {
-    actual: a ? { ...a, pos: rep.posicion } : null,
-    items: cola.items, pausado: rep.pausado, vol: rep.vol, auto: !!cfg.reproduccionAuto,
+    actual: a ? { ...a, pos: rep.posicion, cents: a.cents || 0 } : null,
+    tonos: Object.fromEntries(cola.items.map(x => [x.id, tonoDe(x)]).filter(x => x[1])),
+    items: cola.items, pausado: rep.pausado, vol: rep.vol, auto: !!cfg.reproduccionAuto, mostrarSonando: cfg.mostrarSonando !== false,
     detector: detector.modo, hayClave: !!cfg.claveAnthropic, tikfinity: tfConectado,
     avisos: avisos.slice(-15), chat: chat.slice(-30),
     ia: { ...detector.usoTokens, costo: detector.costo },

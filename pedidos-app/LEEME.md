@@ -37,13 +37,26 @@ Si no pones clave, la app usa reglas: detecta "pon …", "toca …", "ponme …"
 
 1. Abre TikFinity como siempre.
 2. Doble clic en `iniciar.bat`. Deja esa ventana abierta: cerrarla apaga la app.
-3. En OBS agrega la fuente de navegador `http://localhost:8787/overlay.html`. Para moverla usa `?x=40&y=260`, para el tamaño `?escala=0.8`, y para la cantidad de próximas canciones `?max=5`.
+3. En OBS agrega la fuente de navegador `http://localhost:8787/overlay.html` (1080 × 1920). Usa el mismo lienzo y el mismo ancho de columna que cola-overlay (por defecto en el lugar de su columna de colas). Para moverla usa `?x=335&y=334` (en las unidades de cola-overlay), `?max=6` para la cantidad de filas y `?ancho=96` para el ancho. Para ocultar la parte de "Sonando" usa `?sonando=0` o desmarca "Sonando en el overlay" en el panel.
 
 ### En el panel
 - ✕ quita un pedido (y lo anota como falso positivo para mejorar después).
 - ⬆ sube un pedido al tope. ✎ corrige lo que se busca en YouTube.
 - En la columna del chat, **+ pedido** agrega un mensaje que la IA no detectó.
 - "Reproducir automáticamente" apagado = la cola junta pedidos pero no suena nada (sirve como lista de lo que te piden tocar a ti).
+
+### Tono (afinación)
+- Debajo de "Sonando" están los botones **−5 / −1 / +1 / +5** (en centavos; 100 = un semitono), **432→440** (+32) y **0**.
+- El tono cambia **mientras suena**, sin cortar la canción (se oye en aprox. 1 segundo). Esto usa el filtro *rubberband* de ffmpeg, que viene en la versión que instala `winget install Gyan.FFmpeg`. Si tu ffmpeg no lo trae, el cambio igual funciona, pero con un corte cortito.
+- El ajuste **se guarda por canción** (`ajustes-tono.json`): la próxima vez que la pidan, suena ya afinada. En la cola aparece "🎚 +32 ¢ guardado".
+
+### Repertorio de cola-overlay
+- Al abrir, la app lee las listas de `cola-overlay.html` (DISCO, CUMBIA y las que agregues), desde GitHub Pages o desde la copia local si no hay internet. Se vuelven a leer cada 30 minutos, así que las canciones nuevas que subes al repo entran solas.
+- Si un comentario se parece lo suficiente a una canción del repertorio ("pon ibeliz porfa", "tratando de vivir de ronisch", "disco 12"), se reconoce al toque, sin preguntarle a la IA, con la misma búsqueda tolerante de cola-overlay.
+- **DISCO:** solo se agrega a la lista, marcada "la pones tú", y nunca se busca en YouTube. Cuando la toques, presiona ✓ en el panel para sacarla.
+- **CUMBIA:** se busca en YouTube como "banda + canción" y suena sola.
+- Para cambiarlo, edita `"repertorioModo"` en `config.json`. Un estilo nuevo (por ejemplo `rock`) es `"lista"` si no lo pones ahí.
+- Si alguien pide una canción que ya está en la cola, no se repite: se suma a ese pedido (+1).
 
 ### Reglas de la cola
 - Una canción pendiente por persona; si vuelve a pedir, se cambia su pedido.

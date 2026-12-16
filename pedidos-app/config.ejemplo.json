@@ -6,6 +6,9 @@
   "loteMaximo": 8,
   "catalogoLocal": [],
 
+  "colaOverlay": "https://srdwly.github.io/testoverlay/cola-overlay.html",
+  "repertorioModo": { "disco": "lista", "cumbia": "youtube" },
+
   "tikfinity": "ws://localhost:21213/",
   "duenos": ["rodrigovelizguitar"],
   "sombrero": ["Hat and Mustache", "Sombrero y bigote", "Sombrero"],
@@ -17,6 +20,7 @@
   "volumen": 0.7,
   "normalizar": true,
   "reproduccionAuto": true,
+  "mostrarSonando": true,
   "pausaEntreCanciones": 2,
 
   "duracionMaxima": 420,

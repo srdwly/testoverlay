@@ -18,6 +18,8 @@
   button.rojo { background: #c0392b; } button.chico { padding: 2px 8px; font-size: 12.5px; }
   input[type=text] { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #444; background: #101115; color: #eee; }
   .sonando .tit { font-size: 18px; font-weight: 600; }
+  .tono { margin-top: 10px; } .tono .tb { font-size: 16px; font-weight: 800; padding: 6px 16px; } .tono b { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
+  .ct { color: #f5b041; font-size: 12px; }
   .sonando .sub { color: #aaa; margin: 2px 0 8px; }
   .barra { height: 6px; background: #333; border-radius: 3px; overflow: hidden; margin: 6px 0 10px; }
   .barra div { height: 100%; background: #c0392b; width: 0; }
@@ -30,6 +32,8 @@
   .video a { color: #9cc9ff; text-decoration: none; }
   .err { color: #ff8a80; font-size: 12.5px; }
   .sombrero { background: #3d2a12; }
+  .rep { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11.5px; font-weight: 800; color: #111; background: var(--c); }
+  button.verde { background: #1f7a3a; }
   .chat div { padding: 4px 0; border-bottom: 1px solid #2a2d35; display: flex; gap: 6px; align-items: baseline; }
   .chat div span.t { flex: 1; }
   .chat .ped { color: #7ee2a8; }
@@ -46,6 +50,7 @@
   <span id="ia" class="pill">IA: $0.000</span>
   <span class="pill"><label><input type="checkbox" id="auto"> Reproducir automáticamente</label></span>
   <span class="pill"><label><input type="checkbox" id="usaIA"> Detectar con IA</label></span>
+  <span class="pill"><label><input type="checkbox" id="verSonando"> "Sonando" en el overlay</label></span>
 </header>
 <main>
   <div>
@@ -57,6 +62,15 @@
         <button id="pausa">⏸ Pausa</button>
         <button id="saltar" class="rojo">⏭ Saltar</button>
         <span>🔊</span><input type="range" id="vol" min="0" max="150" value="70"> <span id="volTxt">70%</span>
+      </div>
+      <div class="fila tono">
+        <span title="Afinación en centavos (100 = un semitono). Se guarda para la próxima vez que pidan esta canción.">🎚 Tono</span>
+        <button class="tb" onclick="tono(-5)">−5</button><button class="chico" onclick="tono(-1)">−1</button>
+        <b id="cents">0 ¢</b>
+        <button class="chico" onclick="tono(1)">+1</button><button class="tb" onclick="tono(5)">+5</button>
+        <button class="chico" onclick="tonoA(32)" title="Canción en 432 Hz → 440 Hz">432→440</button>
+        <button class="chico" onclick="tonoA(0)">0</button>
+        <span class="orig">cambia mientras suena y se recuerda para esta canción</span>
       </div>
     </section>
     <section style="margin-top:14px">
@@ -95,21 +109,26 @@ function pintar() {
   $('tf').textContent = S.tikfinity ? 'TikFinity ✓' : 'TikFinity ✗'; $('tf').className = 'pill ' + (S.tikfinity ? 'ok' : 'mal');
   $('det').textContent = S.detector === 'ia' ? 'Detector: IA (Haiku)' : 'Detector: reglas'; $('det').className = 'pill ' + (S.detector === 'ia' ? 'ok' : 'amar');
   $('ia').textContent = `IA: ${S.ia.llamadas} consultas · $${S.ia.costo.toFixed(3)}`;
-  $('auto').checked = S.auto; $('usaIA').checked = S.detector === 'ia'; $('usaIA').disabled = !S.hayClave;
+  $('auto').checked = S.auto; $('verSonando').checked = S.mostrarSonando; $('usaIA').checked = S.detector === 'ia'; $('usaIA').disabled = !S.hayClave;
   if (!arrastrandoVol) { $('vol').value = Math.round(S.vol * 100); $('volTxt').textContent = Math.round(S.vol * 100) + '%'; }
   $('pausa').textContent = S.pausado ? '▶ Seguir' : '⏸ Pausa';
   const a = S.actual;
   $('sonando').innerHTML = a ? `<div class="tit">${a.sombrero ? '🎩 ' : ''}${esc(a.video.titulo)}</div>
     <div class="sub">pidió <b>${esc(a.nombre)}</b> · “${esc(a.original)}” · ${mmss(a.pos)} / ${mmss(a.video.duracion)}</div>` : '<div class="vacio">Nada sonando</div>';
+  if (Date.now() - tonoLocalT > 1500) { centsAct = a ? a.cents || 0 : 0; }
+  $('cents').textContent = (centsAct > 0 ? '+' : '') + centsAct + ' ¢';
+  document.querySelectorAll('.tono button').forEach(b => b.disabled = !a);
   $('prog').style.width = a && a.video.duracion ? Math.min(100, a.pos / a.video.duracion * 100) + '%' : '0';
   $('nCola').textContent = S.items.length ? `(${S.items.length})` : '';
   $('cola').innerHTML = S.items.length ? S.items.map((it, i) => `<tr class="${it.sombrero ? 'sombrero' : ''}">
     <td class="n">${i + 1}</td>
     <td>${it.sombrero ? '🎩 ' : ''}<b>${esc(it.nombre)}</b> <span class="orig">“${esc(it.original)}”</span><br>
-      🔎 ${esc(it.busqueda)}${it.fuente === 'ia?' ? ' <span class="orig">(IA no muy segura)</span>' : ''}<br>
-      ${it.estado === 'buscando' ? '<span class="orig">buscando…</span>' : it.video ? `<span class="video">▶ <a href="https://www.youtube.com/watch?v=${esc(it.video.id)}" target="_blank">${esc(it.video.titulo)}</a> · ${mmss(it.video.duracion)}</span>` : ''}
+      ${S.tonos && S.tonos[it.id] ? `<span class="ct">🎚 ${S.tonos[it.id] > 0 ? '+' : ''}${S.tonos[it.id]} ¢ guardado</span><br>` : ''}
+      ${it.tambien && it.tambien.length ? `<span class="orig">➕ también: ${esc(it.tambien.join(', '))}</span><br>` : ''}
+      ${it.repertorio ? `<span class="rep" style="--c:${esc(it.repertorio.color)}">${esc(it.repertorio.label)} ${it.repertorio.num}</span> <b>${esc(it.repertorio.title)}</b> · ${esc(it.repertorio.band)}<br>` : `🔎 ${esc(it.busqueda)}${it.fuente === 'ia?' ? ' <span class="orig">(IA no muy segura)</span>' : ''}<br>`}
+      ${it.estado === 'manual' ? '<span class="orig">🎸 la pones tú (no se busca en YouTube)</span>' : it.estado === 'buscando' ? '<span class="orig">buscando…</span>' : it.video ? `<span class="video">▶ <a href="https://www.youtube.com/watch?v=${esc(it.video.id)}" target="_blank">${esc(it.video.titulo)}</a> · ${mmss(it.video.duracion)}</span>` : ''}
       ${it.error ? `<div class="err">✖ ${esc(it.error)}</div>` : ''}</td>
-    <td class="acc"><button class="chico" title="Subir al tope" onclick="enviar({a:'subir',id:${it.id}})">⬆</button>
+    <td class="acc">${it.estado === 'manual' ? `<button class="chico verde" title="Ya la toqué: sacar de la cola" onclick="enviar({a:'tocada',id:${it.id}})">✓</button> ` : ''}<button class="chico" title="Subir al tope" onclick="enviar({a:'subir',id:${it.id}})">⬆</button>
       <button class="chico" title="Corregir búsqueda" onclick="editar(${it.id})">✎</button>
       <button class="chico rojo" title="No era un pedido / quitar" onclick="enviar({a:'falso',id:${it.id}})">✕</button></td></tr>`).join('')
     : '<tr><td class="vacio">La cola está vacía</td></tr>';
@@ -117,6 +136,9 @@ function pintar() {
     ${m.pedido ? '' : `<button class="chico" title="Era un pedido y no lo detectó" onclick="deChat(${m.k})">+ pedido</button>`}</div>`).join('') || '<div class="vacio">Sin mensajes todavía</div>';
   $('avisos').innerHTML = S.avisos.slice().reverse().map(a => `<div>${new Date(a.t).toLocaleTimeString('es-BO')} · ${esc(a.texto)}</div>`).join('');
 }
+let centsAct = 0, tonoLocalT = 0;
+function tonoA(c) { centsAct = Math.max(-300, Math.min(300, c)); tonoLocalT = Date.now(); $('cents').textContent = (centsAct > 0 ? '+' : '') + centsAct + ' ¢'; enviar({ a: 'tono', v: centsAct }); }
+function tono(d) { tonoA(centsAct + d); }
 function editar(id) { const it = S.items.find(x => x.id === id); const q = prompt('Búsqueda en YouTube:', it ? it.busqueda : ''); if (q) enviar({ a: 'editar', id, q }); }
 function deChat(k) { const m = S.chat.find(x => x.k === k); const q = prompt('¿Qué busco en YouTube?', m ? m.texto : ''); if (q) enviar({ a: 'agregarDeChat', k, q }); }
 $('pausa').onclick = () => enviar({ a: S && S.pausado ? 'sigue' : 'pausa' });
@@ -124,6 +146,7 @@ $('saltar').onclick = () => enviar({ a: 'saltar' });
 $('vol').oninput = e => { arrastrandoVol = true; $('volTxt').textContent = e.target.value + '%'; enviar({ a: 'vol', v: e.target.value / 100 }); };
 $('vol').onchange = () => { arrastrandoVol = false; };
 $('auto').onchange = e => enviar({ a: 'auto', v: e.target.checked });
+$('verSonando').onchange = e => enviar({ a: 'sonando', v: e.target.checked });
 $('usaIA').onchange = e => enviar({ a: 'detector', v: e.target.checked ? 'ia' : 'reglas' });
 $('agregar').onclick = () => { const q = $('nuevo').value.trim(); if (q) { enviar({ a: 'agregar', q }); $('nuevo').value = ''; } };
 $('nuevo').onkeydown = e => { if (e.key === 'Enter') $('agregar').click(); };

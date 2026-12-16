@@ -33,7 +33,7 @@ function sistema(catalogo) {
   return `Lees el chat de un live de TikTok de Rodrigo, guitarrista boliviano. El público es de Bolivia, mayormente de más de 35 años.
 Tu tarea: encontrar los mensajes donde alguien PIDE una canción o un artista para escuchar o que se toque.
 Ejemplos de pedidos: "pon lamento bolibiano", "toca algo de los kjarcas plis", "la de sandro que dice rosa rosa", "!cancion ojitos lindos", "quiero escuchar soda stereo".
-NO son pedidos: saludos, halagos ("qué lindo tocas"), recuerdos ("esa canción me recuerda a mi papá"), comentarios sobre la canción que ya suena, preguntas generales, aplausos.
+NO son pedidos: saludos, halagos ("qué lindo tocas"), recuerdos ("esa canción me recuerda a mi papá"), comentarios sobre la canción que ya suena, preguntas generales, aplausos, agradecimientos ("gracias", "muchas gracias profe"), aunque exista una canción con ese nombre: solo es pedido si piden que la toquen o la nombran con su artista.
 Para cada pedido arma una búsqueda de YouTube:
 - Corrige ortografía y, si reconoces la canción con certeza, escribe "Artista - Título".
 - Si pidieron solo un artista, pon el artista y una canción muy conocida suya solo si estás seguro; si no, solo el artista.

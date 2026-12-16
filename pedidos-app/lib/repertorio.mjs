@@ -100,9 +100,9 @@ export class Repertorio {
       if (!((allTitle && cov >= 0.85) || (cov >= 0.5 && named))) continue;
       const exact = core === sg.tw.join(' ');
       const weak = sg.tw.length === 1 || sg.tw.every(w => COMMON.has(w) || CHAT_STOP.has(w) || w.length <= 3);
-      if (estricto && weak && !named && !exact) {
-        if (Q.length > sg.tw.length + 1 || sg.tw.some(w => COMMON.has(w)) || sg.tw.join('').length < 4) continue;
-      }
+      // Directo del chat (estricto): un título de una palabra o de palabras comunes ("Gracias", "Por tu amor")
+      // no cuenta solo, aunque sea exacto: así "gracias" no se vuelve pedido. Pasa a la IA, que decide si es pedido.
+      if (estricto && weak && !named && !soloEstilo) continue;
       const extra = Q.length - used.size;
       if (!estricto && extra > Math.max(2, Math.ceil(Q.length / 2))) continue;
       let score = cov * 2 + bcov * 1.2 - extra * 0.03 + (soloEstilo && sg.style === soloEstilo ? 0.3 : 0);

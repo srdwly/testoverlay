@@ -194,6 +194,11 @@ function difundir() {
 }
 setInterval(difundir, 1000);
 
+server.on('error', e => {
+  if (e.code === 'EADDRINUSE') console.error(`\n✖ El puerto ${cfg.puertoPanel} ya lo usa otro programa. Cambia "puertoPanel" en config.json (por ejemplo 8790) y vuelve a abrir la app.\n`);
+  else console.error('✖ No pude abrir el panel:', e.message);
+  process.exit(1);
+});
 server.listen(cfg.puertoPanel, '127.0.0.1', () => {
   const url = `http://localhost:${cfg.puertoPanel}/`;
   console.log(`\nPanel: ${url}\nOverlay para OBS: ${url}overlay.html\nReaStream → ${cfg.reastream.host}:${cfg.reastream.puerto} (identificador "${cfg.reastream.identificador}")\nDetector: ${detector.modo}\n`);

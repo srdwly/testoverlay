@@ -96,15 +96,15 @@ function dibujar(t, nivel) {
   }
   g.globalAlpha = 1;
   if (REFLECTORES) {
-    reflector(80, 1500, 1, R ? env(R.bombo, t, .18) * nivel : 0, nivel);     // izquierdo: bombo
-    reflector(W - 80, 1500, -1, R ? env(R.caja, t, .18) * nivel : 0, nivel); // derecho: caja
+    reflector(90, H - 60, 1, R ? env(R.bombo, t, .18) * nivel : 0, nivel);     // izquierdo, en la base: bombo
+    reflector(W - 90, H - 60, -1, R ? env(R.caja, t, .18) * nivel : 0, nivel); // derecho, en la base: caja
   }
 }
 
-// Reflector chico en el costado: el haz apunta hacia arriba y al centro, se enciende con el golpe
+// Reflector chico en la base, a cada costado: el haz cruza la pista hacia los bailarines, se enciende con el golpe
 function reflector(x, y, lado, k, nivel) {
   k = Math.min(1, k);
-  const ang = -Math.PI / 2 + lado * 0.55, largo = 1100, abre = 0.16;
+  const ang = -Math.PI / 2 + lado * 1.0, largo = 900, abre = 0.18;   // desde el piso, cruzando la pista donde bailan
   if (k > 0.02) {
     g.save(); g.globalCompositeOperation = 'lighter';
     const gr = g.createRadialGradient(x, y, 10, x, y, largo);

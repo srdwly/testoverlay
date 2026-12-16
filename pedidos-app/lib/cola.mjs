@@ -31,14 +31,18 @@ export class Cola extends EventEmitter {
     const uid = norm(m.uid) || norm(m.nombre);
     let it = this.items.find(x => x.uid === uid && uid);
     if (it && (this.cfg.unPedidoPorPersona !== false)) {
-      if (norm(it.busqueda) === norm(busqueda)) return it;
-      it.busqueda = busqueda; it.original = m.texto; it.fuente = fuente; it.video = null; it.error = '';
+      if (norm(it.busqueda) === norm(busqueda)) {        // repitió el mismo pedido
+        it.t = Date.now();
+        if (this.usarCredito(uid)) { it.sombrero = true; this.ponerEnLugar(it); this.cambio(); }
+        return it;
+      }
+      it.busqueda = busqueda; it.original = m.texto; it.fuente = fuente; it.video = null; it.error = ''; it.t = Date.now();
       this.aviso(`${m.nombre} cambió su pedido: ${busqueda}`);
+      if (this.usarCredito(uid)) { it.sombrero = true; this.ponerEnLugar(it); }
     } else {
       if (this.items.length >= (this.cfg.colaMaxima || 30)) { this.aviso(`Cola llena, no entró: ${busqueda} (${m.nombre})`); return null; }
       it = { id: sigId++, uid, nombre: m.nombre || m.uid || 'anónimo', original: m.texto, busqueda, fuente, sombrero: false, estado: 'buscando', video: null, error: '', t: Date.now() };
-      const c = this.credito[uid];
-      if (c && Date.now() - c < (this.cfg.sombreroMinutos || 15) * 60000) { it.sombrero = true; delete this.credito[uid]; }
+      if (this.usarCredito(uid)) it.sombrero = true;
       this.ponerEnLugar(it);
     }
     this.resolver(it);
@@ -76,16 +80,33 @@ export class Cola extends EventEmitter {
 
   borrarLuego(it) { setTimeout(() => { if (it.estado === 'error') this.quitar(it.id); }, 60000); }
 
+  usarCredito(uid) {
+    const c = this.credito[uid];
+    delete this.credito[uid];
+    return !!(c && Date.now() - c < (this.cfg.sombreroMinutos || 15) * 60000);
+  }
+
+  // Lo normal es mandar el Sombrero y DESPUÉS escribir el pedido.
+  // - Si pidió hace poco (sombreroPedidoPrevioSeg, 90 s), ese pedido sube al tope.
+  // - Si no, el Sombrero queda guardado para el pedido que escriba después.
+  //   Si en sombreroEsperaSeg (120 s) no escribe nada nuevo, sube el pedido que ya tenía en la cola.
   sombrero(uid, nombre) {
     uid = norm(uid);
     const it = this.items.find(x => x.uid === uid);
-    if (it) {
-      if (!it.sombrero) { it.sombrero = true; this.ponerEnLugar(it); this.aviso(`🎩 ${nombre} mandó Sombrero: su pedido sube al tope`); this.cambio(); }
-    } else {
-      this.credito[uid] = Date.now();
-      this.aviso(`🎩 ${nombre} mandó Sombrero: su próximo pedido entra al tope`);
-      this.cambio();
+    if (it && it.sombrero) return;
+    if (it && Date.now() - it.t <= (this.cfg.sombreroPedidoPrevioSeg ?? 90) * 1000) {
+      it.sombrero = true; this.ponerEnLugar(it);
+      this.aviso(`🎩 ${nombre} mandó Sombrero: su pedido sube al tope`);
+      return this.cambio();
     }
+    const t = this.credito[uid] = Date.now();
+    this.aviso(`🎩 ${nombre} mandó Sombrero: su próximo pedido entra al tope`);
+    setTimeout(() => {
+      if (this.credito[uid] !== t) return;                 // ya lo usó
+      const viejo = this.items.find(x => x.uid === uid);
+      if (viejo && !viejo.sombrero) { delete this.credito[uid]; viejo.sombrero = true; this.ponerEnLugar(viejo); this.aviso(`🎩 ${nombre} no escribió otro pedido: sube el que ya tenía`); this.cambio(); }
+    }, (this.cfg.sombreroEsperaSeg ?? 120) * 1000);
+    this.cambio();
   }
 
   quitar(id) { const i = this.items.findIndex(x => x.id === id); if (i >= 0) { this.items.splice(i, 1); this.cambio(); } }

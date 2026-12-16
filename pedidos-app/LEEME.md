@@ -47,7 +47,10 @@ Si no pones clave, la app usa reglas: detecta "pon …", "toca …", "ponme …"
 
 ### Reglas de la cola
 - Una canción pendiente por persona; si vuelve a pedir, se cambia su pedido.
-- **Sombrero 🎩**: su pedido sube al tope (detrás de otros Sombreros, en orden de llegada). Si manda el Sombrero antes de pedir, su próximo pedido en los siguientes 15 minutos entra al tope.
+- **Sombrero 🎩** (los pedidos con Sombrero van al tope, detrás de otros Sombreros, en orden de llegada):
+  - Lo normal es mandar el Sombrero y después escribir: el pedido que escriba en los siguientes 15 minutos entra al tope (o reemplaza el que ya tenía).
+  - Si pidió hace menos de 90 segundos y luego manda el Sombrero, ese pedido sube.
+  - Si su pedido es más viejo, se espera 2 minutos a que escriba o repita el pedido. Si no escribe nada, sube el que ya tenía.
 - No se repite una canción que sonó en los últimos 60 minutos.
 - Máximo 7 minutos por canción. Se saltan los "mix", "1 hora", karaoke, covers y tutoriales, salvo que la persona lo haya pedido así.
 
@@ -55,6 +58,7 @@ Si no pones clave, la app usa reglas: detecta "pon …", "toca …", "ponme …"
 `!saltar` · `!pausa` · `!sigue` · `!vol 50` · `!quitar 3` (posición en la cola) · `!borrarcola` · `!musica off` / `!musica on`
 
 ## 5. Ajustes en `config.json`
+- `loteSegundos` (10) y `loteMaximo` (8): la IA se consulta cuando el mensaje más antiguo lleva 10 s esperando, o antes si ya hay 8 mensajes. Con unos 600 comentarios en 2 horas son unas 300 a 450 consultas, cerca de USD 0,03 por live.
 - `catalogoLocal`: lista de bandas o canciones bolivianas que tu público pide, para que la IA no las "corrija" hacia algo famoso. Ejemplo: `["Los Kjarkas - Llorando se fue", "Azul Azul - La bomba"]`.
 - `volumen` (0.7 = 70 %), `normalizar` (iguala el volumen entre canciones), `duracionMaxima` (en segundos), `noRepetirMinutos`, `colaMaxima`, `sombreroMinutos`.
 - `sombrero`: nombres del regalo tal como llegan de TikFinity.

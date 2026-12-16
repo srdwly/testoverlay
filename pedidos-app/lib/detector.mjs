@@ -50,7 +50,11 @@ export class Detector {
     this.lote = []; this.ocupado = false; this.iaFallas = 0;
     this.cliente = cfg.claveAnthropic ? new Anthropic({ apiKey: cfg.claveAnthropic, maxRetries: 1, timeout: 20000 }) : null;
     this.usoTokens = { entrada: 0, salida: 0, llamadas: 0 };
-    this.timer = setInterval(() => this.procesar(), (cfg.loteSegundos || 3) * 1000);
+    // Se consulta a la IA cuando el primer mensaje del lote lleva loteSegundos esperando, o antes si ya hay loteMaximo mensajes.
+    this.timer = setInterval(() => {
+      if (!this.lote.length) return;
+      if (this.lote.length >= (cfg.loteMaximo || 8) || Date.now() - this.lote[0].t >= (cfg.loteSegundos || 10) * 1000) this.procesar();
+    }, 500);
   }
 
   get modo() { return this.cfg.detector === 'ia' && this.cliente ? 'ia' : 'reglas'; }
@@ -63,7 +67,7 @@ export class Detector {
     if (c) return this.alPedido(m, c, 'comando');
     if (this.modo === 'reglas') { const q = porReglas(texto); if (q) this.alPedido(m, q, 'reglas'); return; }
     if (!/\p{L}{3}/u.test(texto)) return;            // solo emojis o números: ni se manda
-    this.lote.push({ ...m, texto: texto.slice(0, 200) });
+    this.lote.push({ ...m, texto: texto.slice(0, 200), t: Date.now() });
     if (this.lote.length > 60) this.lote.splice(0, this.lote.length - 60);
   }
 

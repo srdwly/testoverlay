@@ -104,6 +104,9 @@ export class Repertorio {
       // no cuenta solo, aunque sea exacto: así "gracias" no se vuelve pedido. Pasa a la IA, que decide si es pedido.
       if (estricto && weak && !named && !soloEstilo) continue;
       const extra = Q.length - used.size;
+      // Título corto/común + palabras de más sin nombrar a la banda ("alcoholika sueños", "soda stereo soledad"):
+      // seguramente es OTRA canción con el mismo nombre → no se asocia al repertorio, se busca en YouTube.
+      if (weak && !named && extra > 0) continue;
       if (!estricto && extra > Math.max(2, Math.ceil(Q.length / 2))) continue;
       let score = cov * 2 + bcov * 1.2 - extra * 0.03 + (soloEstilo && sg.style === soloEstilo ? 0.3 : 0);
       if (qj.includes(' ' + sg.tn + ' ')) score += 0.4 + 0.2 * sg.tn.split(' ').length;

@@ -331,7 +331,7 @@ const SPECIAL = {
 // Pasos disponibles por nivel
 // Todos rotan por todos los pasos (cada 8 tiempos); con más nivel hacen especiales solos más seguido
 const ROTA = ['aplauso', 'cumbia', 'brazos', 'disco', 'robot', 'floss', 'correr', 'guitarra'];
-const AUTO_SP = lvl => lvl >= 5 ? ['mortal', 'split', 'giro', 'salto', 'guitarrazo', 'dab'] : lvl >= 3 ? ['giro', 'salto', 'dab', 'aplausos'] : ['salto', 'aplausos'];
+const AUTO_SP = () => ['mortal', 'split', 'giro', 'salto', 'guitarrazo', 'dab', 'aplausos'];   // todos los pasos especiales para todos los niveles (pedido de Rodrigo 2026-12-15)
 const FIESTA_SEQ = ['brazos', 'disco', 'cumbia', 'correr'];
 // Emojis / palabras del chat → paso especial
 const EMOJI = [[/🤸|mortal|flip/i, 'mortal'], [/🎸|🤘|guitarra|rock/i, 'guitarrazo'], [/🔥|salta|jump/i, 'salto'],
@@ -916,7 +916,7 @@ function pickGoal(d, t) {
   for (let k = 0; k < 6; k++) { const cx = clamp(d.x + (R() < 0.5 ? -1 : 1) * (150 + R() * 480) * SC, EDGE + 30, W - EDGE - 30);
     let c = 0; for (const o of dancers) if (o !== d && !o.leaving && Math.abs(o.z - zPref) < 0.35) c += Math.max(0, 1 - Math.abs(o.x - cx) / (160 * SC));
     if (c < best) { best = c; x = cx; } }
-  d.goal = { k: 'ir', x, z: zPref, mv: lvl >= 3 && R() < 0.35 ? 'rueda' : pick(['caminar', 'trote', 'moonwalk', 'deslizar']) };
+  d.goal = { k: 'ir', x, z: zPref, mv: R() < 0.35 ? 'rueda' : pick(['caminar', 'trote', 'moonwalk', 'deslizar']) };
 }
 function endGoal(d, t) { if (d.goal && d.goal.g) d.goal.g.kicked = null; d.goal = null; d.next = t + 3 + R() * 5; }
 // devuelve el paso de viaje (o null si está bailando en su lugar)
@@ -985,7 +985,7 @@ function headBounces(t) {
     for (const d of dancers) { if (d.leaving || d.drop > 0 || d.hy == null || d.z > 0.6) continue;
       const rr = b.r * GC.overlap + d.hr, dx = b.x - d.hx, dy = b.y - d.hy; if (dx * dx + dy * dy > rr * rr || dy > 0) continue;
       b.heads = (b.heads || 0) + 1; b.y = d.hy - rr; b.vy = -Math.max(420, b.vy * 0.75); b.vx += dx * 6 + gRand(-80, 80); b.av += gRand(-10, 10); b.sqv += 3;
-      if (!d.special) doSpecial(d, d.lvl >= 3 || R() < 0.5 ? 'salto' : 'mareo', t);
+      if (!d.special) doSpecial(d, R() < 0.6 ? 'salto' : 'mareo', t);
       burst(d.hx, d.hy - d.hr, 8, 55, 'chispa'); break; } }
 }
 

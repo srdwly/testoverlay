@@ -105,8 +105,9 @@ export class Reproductor extends EventEmitter {
     if (previo) this.matar(previo, false);
     const url = `http://127.0.0.1:${this.srv.address().port}/${item.video.id}`;
     const f = this.filtros(item);
-    const ff = spawn(this.cfg.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-stdin', '-i', url,
-      ...(desde > 0 ? ['-ss', desde.toFixed(2)] : []), ...(f.length ? ['-af', f.join(',')] : []),
+    const ff = spawn(this.cfg.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-stdin',
+      ...(desde > 0 ? ['-ss', desde.toFixed(2)] : []), '-i', url,    // -ss antes de -i: salta sin pasar lo anterior por los filtros (rápido)
+      ...(f.length ? ['-af', f.join(',')] : []),
       '-f', 'f32le', '-ac', '2', '-ar', String(this.sr), 'pipe:1'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     ff.stdin.on('error', () => {});
     let errTxt = '';
@@ -170,6 +171,16 @@ export class Reproductor extends EventEmitter {
     this.emisor.enviar(frames === falta ? salida : salida.subarray(0, frames * 2));
     a.enviados += frames;
     if (a.enCola < this.minBuf * this.sr && a.ff.stdout.isPaused()) a.ff.stdout.resume();
+  }
+
+  // Retroceder / adelantar: se vuelve a decodificar desde el punto nuevo (el audio ya está en memoria)
+  mover(seg) {
+    const a = this.actual; if (!a || a.fade?.alTerminar) return;
+    const dur = a.item.video?.duracion || 0;
+    let t = Math.max(0, this.posicion + seg);
+    if (dur && t > dur - 2) t = Math.max(0, dur - 2);
+    this.decodificar(a.item, t);
+    if (this.pausado) this.actual.inicio = 0;
   }
 
   pausar(si) { this.pausado = si; if (!si && this.actual) this.actual.inicio = 0; this.emit('estado'); }

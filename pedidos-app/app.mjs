@@ -163,6 +163,7 @@ function accion(a) {
     case 'saltar': if (rep.sonando) rep.saltar(); else if (cola.actual) { cola.terminoActual(); esperaHasta = Date.now() + (cfg.pausaEntreCanciones || 0) * 1000; } else saltarPrimera(); break;     // sin nada sonando: la primera la tocaste tú
     case 'pausa': if (rep.sonando) rep.pausar(true); else enMarcha = false; break;
     case 'sigue': if (cola.actual && !rep.sonando) break; if (rep.sonando) { if (rep.pausado) rep.pausar(false); } else { esperaHasta = 0; enMarcha = tocarPrimera() && cfg.reproduccionAuto; } break;
+    case 'mover': if (rep.sonando) rep.mover(Math.max(-60, Math.min(60, +a.s || 0))); break;
     case 'tocarYa': { const it = cola.items.find(x => x.id === +a.id); if (it && (it.estado === 'manual' ? tocarYo(it) : tocar(it))) enMarcha = !!cfg.reproduccionAuto; break; }
     case 'buscarYT': cola.buscarEnYT(+a.id); break;
     case 'vol': rep.vol = Math.max(0, Math.min(1.5, +a.v || 0)); break;

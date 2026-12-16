@@ -67,7 +67,9 @@
       <div id="sonando"><div class="vacio">Nada sonando</div></div>
       <div class="barra"><div id="prog"></div></div>
       <div class="fila">
+        <button id="atras" title="Retroceder 10 segundos">⏪ 10 s</button>
         <button id="pausa">⏸ Pausa</button>
+        <button id="adelante" title="Adelantar 10 segundos">10 s ⏩</button>
         <button id="saltar" class="rojo">⏭ Saltar</button>
         <span>🔊</span><input type="range" id="vol" min="0" max="150" value="70"> <span id="volTxt">70%</span>
       </div>
@@ -185,6 +187,7 @@ function pintar() {
   const yo = S.actual && S.actual.manual;          // la está tocando él con su backing
   $('pausa').textContent = S.pausado ? '▶ Seguir' : S.actual ? '⏸ Pausa' : '▶ Reproducir';
   $('pausa').disabled = !!yo;
+  $('atras').disabled = $('adelante').disabled = !S.actual || !!yo;
   $('pausa').className = !S.actual && prim ? 'verde' : '';
   $('saltar').textContent = yo ? '⏭ Terminé' : S.actual ? '⏭ Saltar' : '⏭ Saltar (la toqué yo)';
   $('saltar').disabled = !S.actual && !prim;
@@ -240,6 +243,8 @@ function tono(d) { tonoA(centsAct + d); }
 function editar(id) { const it = S.items.find(x => x.id === id); const q = prompt('Búsqueda en YouTube:', it ? it.busqueda : ''); if (q) enviar({ a: 'editar', id, q }); }
 function deChat(k) { const m = S.chat.find(x => x.k === k); const q = prompt('¿Qué busco en YouTube?', m ? m.texto : ''); if (q) enviar({ a: 'agregarDeChat', k, q }); }
 $('pausa').onclick = () => enviar({ a: S && (S.pausado || !S.actual) ? 'sigue' : 'pausa' });
+$('atras').onclick = () => enviar({ a: 'mover', s: -10 });
+$('adelante').onclick = () => enviar({ a: 'mover', s: 10 });
 $('saltar').onclick = () => enviar({ a: 'saltar' });
 $('vol').oninput = e => { arrastrandoVol = true; $('volTxt').textContent = e.target.value + '%'; enviar({ a: 'vol', v: e.target.value / 100 }); };
 $('vol').onchange = () => { arrastrandoVol = false; };

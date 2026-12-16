@@ -98,13 +98,24 @@ def energia(est):
     return [round(float(v), 2) for v in rms]
 
 
+def brillo(est):
+    """Brillo del sonido de 0 a 1 (centroide espectral): más brillante = brasas más rápidas y doradas."""
+    import librosa
+    from scipy.ndimage import uniform_filter1d
+    mono = librosa.resample(est.mean(0), orig_sr=SR_IN, target_sr=SR)
+    hop = SR // FPS
+    c = librosa.feature.spectral_centroid(y=mono, sr=SR, n_fft=2048, hop_length=hop)[0]
+    c = np.clip((np.log(c + 1) - np.log(800)) / (np.log(5000) - np.log(800)), 0, 1)
+    return [round(float(v), 2) for v in uniform_filter1d(c, 5)]
+
+
 def analizar(est):
     t0 = time.perf_counter()
     bat, separador = separar_bateria(est)
     t_sep = time.perf_counter() - t0
     bombo, caja, fills, tempo = golpes_bateria(bat)
     return {"v": 1, "dur": round(est.shape[1] / SR_IN, 2), "tempo": round(tempo, 1), "fps": FPS,
-            "bombo": bombo, "caja": caja, "fills": fills, "energia": energia(est),
+            "bombo": bombo, "caja": caja, "fills": fills, "energia": energia(est), "brillo": brillo(est),
             "separador": separador, "seg_separar": round(t_sep, 2), "seg_total": round(time.perf_counter() - t0, 2)}
 
 

@@ -30,6 +30,8 @@
      (usa los mismos 10 niveles de la pista actual)
      ?piso=1914   altura del piso en px · ?fps=30 · ?bpm=100 · ?diag=1 muestra fps
      ?limpiar=8   cuántos regalos en el piso antes de que los acomoden · ?vida=60 segundos que dura un regalo
+     ?degrade=0.55 fondo negro degradé detrás de la pista (0 = sin fondo) · ?degradealto=300 alto en px
+     ?regalos=donador  los regalos caen sobre el muñeco de quien los mandó (por defecto caen al azar en la pista)
      ?demo=1      se juega solo con regalos de prueba · ?test=1 botones de prueba (teclas 1-6, Q, E, L, F, C)
    ════════════════════════════════════════════════════════════════ */
 </script>
@@ -37,6 +39,7 @@
   html, body { margin: 0; padding: 0; height: 100%; background: transparent; overflow: hidden; }
   body.fondo { background: linear-gradient(#36475a, #161c24); }
   #stage { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 0 0; }
+  #degrade { position: absolute; left: 0; bottom: 0; width: 1080px; pointer-events: none; }
   #gl, #ui { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
   #panel { position: absolute; left: 16px; top: 16px; display: flex; flex-wrap: wrap; gap: 10px; max-width: 1040px; z-index: 5; }
   #panel button { font: 700 24px system-ui, Arial; padding: 10px 16px; border-radius: 14px; border: 0; background: rgba(20,20,30,.75); color: #fff; cursor: pointer; }
@@ -47,13 +50,16 @@
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" } }</script>
 </head>
 <body>
-<div id="stage"><canvas id="gl"></canvas><canvas id="ui"></canvas><div id="panel"></div></div>
+<div id="stage"><div id="degrade"></div><canvas id="gl"></canvas><canvas id="ui"></canvas><div id="panel"></div></div>
 <script type="module">
 import * as THREE from 'three';
 
 const Q = new URLSearchParams(location.search);
 const num = (k, d) => { const v = parseFloat(Q.get(k)); return isFinite(v) ? v : d; };
 if (Q.get('fondo') === '1') document.body.classList.add('fondo');
+// FONDO NEGRO DEGRADÉ detrás de la pista (2026-12-15) para que los muñecos resalten sobre la cámara: ?degrade=0.55 (opacidad abajo, 0 = sin fondo) · ?degradealto=300 (px desde abajo: solo la franja de los muñecos y sus nombres)
+{ const a = Math.min(1, Math.max(0, num('degrade', 0.55))), h = num('degradealto', 300), el = document.getElementById('degrade');
+  if (a > 0) { el.style.height = h + 'px'; el.style.background = `linear-gradient(to top, rgba(0,0,0,${a}) 0%, rgba(0,0,0,${(a * 0.75).toFixed(3)}) 45%, rgba(0,0,0,0) 100%)`; } }
 const W = 1080, H = 1920, GMODE = Q.get('galeria'), GAL = GMODE === '1' || GMODE === 'niveles';
 const PSCALE = GAL ? 0.25 : 1;                 // el tamaño de las partículas va en píxeles de pantalla: en la galería los cuadros están más cerca
 const stage = document.getElementById('stage');
@@ -331,11 +337,99 @@ const DANCE = {
     d.fL = [0.16, 0, 0.03]; d.fR = [0.16, 0, 0.03]; d.py = -0.08;
     return mixPose(g, d, q);
   },
+  /* ── bailes nuevos (2026-12-15) ── */
+  saya(b) {                                                                       // saya afroboliviana: paso al costado, cadera y hombros que vibran
+    const p = base(), st = stepTouch(b, 0.18), d = onBeat(b), sw = Math.sin(PI * b), sh = Math.sin(TAU * 2 * b);
+    feetAbs(p, st.L, st.R, st.lL, st.lR); p.px = st.c;
+    p.hipRoll = 0.17 * sw; p.roll = -0.1 * sw; p.py = -0.1 - 0.05 * d; p.lean = 0.06; p.twist = 0.12 * sh; p.tilt = 0.12 * sw; p.nod = 0.08 * d;
+    p.hL = [0.28, -0.18 + 0.08 * sw, 0.18]; p.hR = [0.28, -0.18 - 0.08 * sw, 0.18]; p.pL = [0.7, -0.3, -0.4]; p.pR = [0.7, -0.3, -0.4];
+    p.yaw = 0.3 * Math.sin(PI * b / 4);
+    return p;
+  },
+  huayno(b) {                                                                     // huayno: zapateo en medios tiempos, pañuelo arriba dando vueltas
+    const p = base(), h = b * 2, k = Math.floor(h) % 2, s = fr(h), up = Math.sin(PI * s);
+    const lift = [0.13, 0.14 * up, 0.06 * up], st = [0.13, 0, 0]; p.fL = k ? st : lift; p.fR = k ? lift : st;
+    p.py = -0.1 + 0.05 * up; p.lean = 0.12; p.nod = 0.06 * onBeat(h); p.yaw = 0.6 * Math.sin(TAU * b / 16); p.twist = 0.1 * Math.sin(PI * b);
+    p.hR = [0.2 + 0.07 * Math.cos(TAU * b), 0.46, 0.1 + 0.07 * Math.sin(TAU * b)]; p.hL = [0.12, -0.25, 0.2]; p.pL = [0.6, -0.4, -0.4];
+    return p;
+  },
+  cueca(b) {                                                                      // cueca: camina en media luna con el pañuelo girando sobre la cabeza
+    const p = base(), st = stepTouch(b, 0.1), a = TAU * b / 16, d = onBeat(b);
+    feetAbs(p, st.L, st.R, st.lL, st.lR); p.px = st.c;
+    p.mx = 0.35 * Math.sin(a); p.mz = -0.18 * (1 - Math.cos(a)); p.yaw = 0.75 * Math.cos(a); p.py = -0.05 * d; p.nod = 0.06 * d; p.tilt = 0.1 * Math.sin(PI * b / 2);
+    p.hR = [0.15 + 0.1 * Math.cos(TAU * b), 0.5, 0.08 + 0.1 * Math.sin(TAU * b)]; p.hL = [-0.01, -0.4, -0.02]; p.pL = [1, 0.1, -0.3];
+    return p;
+  },
+  pogo(b) {                                                                       // pogo rockero: salta en cada tiempo, cabezazo y puños que suben
+    const p = base(), s = fr(b), h = para(s), u = 0.5 - 0.5 * Math.cos(PI * b);
+    p.py = -0.1 + 0.3 * h; p.fL = [0.12, 0.12 * h, 0.02]; p.fR = [0.12, 0.12 * h, 0.02]; p.lean = 0.08;
+    p.nod = 0.45 * onBeat(b + 0.15) - 0.15; p.yaw = 0.3 * Math.sin(PI * b / 4);
+    const lo = [0.18, -0.1, 0.3], hi = [0.12, 0.52, 0.1]; p.hL = lerp3(lo, hi, u); p.hR = lerp3(hi, lo, u);
+    return p;
+  },
+  olabrazos(b) {                                                                  // ola con los brazos: abiertos, la onda pasa de una mano a la otra
+    const p = base(), st = stepTouch(b, 0.1), w = Math.sin(PI * b / 2);
+    feetAbs(p, st.L, st.R, st.lL, st.lR); p.px = st.c;
+    p.hL = [0.54, 0.14 * w, 0.06]; p.hR = [0.54, -0.14 * w, 0.06];
+    p.pL = [0, Math.sin(PI * b / 2 - 0.8), -0.3]; p.pR = [0, -Math.sin(PI * b / 2 - 0.8), -0.3];
+    p.roll = -0.12 * w; p.hipRoll = 0.08 * w; p.tilt = -0.15 * w; p.py = -0.05 * onBeat(b);
+    return p;
+  },
+  vogue(b) {                                                                      // vogue: poses marcadas con las manos enmarcando la cara
+    const i = Math.floor(b) % 4, s = fr(b), q = backOut(clamp(s / 0.22, 0, 1));
+    const P = VOGUE, p = mixInto(base(), P[(i + 3) % 4], P[i], q);
+    p.py += -0.03 * onBeat(b); return p;
+  },
+  aspersor(b) {                                                                   // aspersor: una mano en la nuca, el otro brazo adelante, gira a golpecitos
+    const p = base(), T = b % 8, d = onBeat(b * 2);
+    p.yaw = T < 6 ? -0.7 + 1.4 * (Math.floor(T) + backOut(clamp(fr(T) / 0.25, 0, 1))) / 6 : 0.7 - 1.4 * ease((T - 6) / 2);
+    p.hL = [-SHW + 0.02, 0.3, -0.06]; p.pL = [0.6, 0.6, 0]; p.hR = [0.15, 0.02, 0.55];
+    p.fL = [0.2, 0, 0.02]; p.fR = [0.2, 0, 0.02]; p.py = -0.12 - 0.04 * d; p.lean = 0.08; p.nod = 0.05 * d; p.turn = 0.15;
+    return p;
+  },
+  cancan(b) {                                                                     // patadas altas al frente con saltito, brazos abiertos
+    const p = base(), i = Math.floor(b) % 4, s = fr(b), kick = Math.sin(PI * s), kR = i === 0 ? kick : 0, kL = i === 2 ? kick : 0, hop = i % 2 ? Math.sin(PI * s) : 0;
+    p.fR = [0.1, 0.35 * kR + 0.06 * hop, 0.45 * kR]; p.fL = [0.1, 0.35 * kL + 0.06 * hop, 0.45 * kL];
+    p.py = -0.06 + 0.06 * (kR + kL) + 0.08 * hop; p.lean = -0.12 * (kR + kL); p.nod = -0.1 * (kR + kL);
+    const a = 0.08 * Math.sin(PI * b); p.hL = [0.5, 0.08 + a, 0.12]; p.hR = [0.5, 0.08 - a, 0.12]; p.roll = 0.06 * Math.sin(PI * b / 2);
+    return p;
+  },
+  rebote(b) {                                                                     // rebote hip hop: rodillas en el tiempo, brazos que bombean
+    const p = base(), d = onBeat(b), st = stepTouch(b, 0.12), s = Math.sin(PI * b);
+    feetAbs(p, st.L, st.R, st.lL, st.lR); p.px = st.c;
+    p.py = -0.04 - 0.14 * d; p.lean = 0.15 + 0.05 * d; p.nod = 0.2 * d - 0.05; p.twist = 0.2 * s; p.yaw = 0.25;
+    p.hL = [0.12, -0.15 + 0.1 * Math.max(0, s), 0.3 + 0.12 * s]; p.hR = [0.12, -0.15 + 0.1 * Math.max(0, -s), 0.3 - 0.12 * s]; p.pL = [0.6, -0.6, -0.2]; p.pR = [0.6, -0.6, -0.2];
+    return p;
+  },
+  aplausos(b) {                                                                   // aplaude sobre la cabeza en cada tiempo, paso al costado
+    const p = base(), st = stepTouch(b, 0.14), c = onBeat(b) ** 3, sw = Math.sin(PI * b);
+    feetAbs(p, st.L, st.R, st.lL, st.lR); p.px = st.c;
+    const meet = [-SHW + 0.04, 0.45, 0.15], open = [0.3, 0.4, 0.15]; p.hL = lerp3(open, meet, c); p.hR = lerp3(open, meet, c);
+    p.py = -0.06 * c; p.nod = -0.15 + 0.08 * c; p.roll = -0.08 * sw; p.hipRoll = 0.08 * sw;
+    return p;
+  },
+  brazos(b) {                                                                     // secuencia de brazos de fiesta (8 tiempos): adelante, hombros, nuca, cintura, cadera
+    const i = Math.floor(b) % 8, s = fr(b), q = backOut(clamp(s / 0.25, 0, 1)), p = base();
+    const R = [[0.05, -0.56, 0.06], [0.12, 0, 0.55], [0.12, 0, 0.55], [-0.27, -0.05, 0.15], [-0.27, -0.05, 0.15], [-0.08, 0.3, -0.06], [-0.08, 0.3, -0.06], [0.02, -0.42, -0.04], [0.02, -0.42, -0.04]];
+    const L = [[0.02, -0.42, -0.04], [0.02, -0.42, -0.04], [0.12, 0, 0.55], [0.12, 0, 0.55], [-0.27, -0.05, 0.17], [-0.27, -0.05, 0.17], [-0.08, 0.3, -0.06], [-0.08, 0.3, -0.06], [0.02, -0.42, -0.04]];
+    p.hR = lerp3(R[i], R[i + 1], q); p.hL = lerp3(L[i], L[i + 1], q);
+    const sw = Math.sin(PI * b); p.hipRoll = 0.12 * sw; p.px = 0.05 * sw; p.py = -0.06 * onBeat(b); p.nod = 0.06 * onBeat(b);
+    if (i === 7) { const h = para(clamp((s - 0.2) / 0.7, 0, 1)); p.py += 0.25 * h; p.fL = [0.11, 0.1 * h, 0.02]; p.fR = [0.11, 0.1 * h, 0.02]; }
+    return p;
+  },
 };
-const ORDER = ['basico', 'cumbia', 'caporal', 'robot', 'disco', 'runningman', 'moonwalk', 'guitarra', 'floss', 'manos', 'giro', 'salto', 'twist', 'charleston', 'shuffle', 'morenada', 'tinku', 'dab'];
+const VOGUE = [
+  { hL: [-0.05, 0.25, 0.3], hR: [-0.05, 0.25, 0.3], turn: 0.3, nod: 0.05 },
+  { hL: [0.0, -0.4, -0.02], pL: [1, 0.1, -0.3], hR: [0.35, 0.45, 0.05], yaw: 0.5, turn: -0.4, hipRoll: 0.12 },
+  { hL: [-0.12, 0.2, 0.32], hR: [-0.12, 0.08, 0.34], yaw: -0.5, turn: 0.5, tilt: 0.2 },
+  { hL: [0.55, 0.05, 0.05], hR: [0.55, 0.05, 0.05], turn: -0.6, py: -0.12, nod: -0.15 },
+].map(k => Object.assign(base(), { fL: [0.15, 0, 0.04], fR: [0.12, 0, -0.04] }, k));
+const ORDER = ['basico', 'cumbia', 'caporal', 'robot', 'disco', 'runningman', 'moonwalk', 'guitarra', 'floss', 'manos', 'giro', 'salto', 'twist', 'charleston', 'shuffle', 'morenada', 'tinku', 'dab',
+  'saya', 'huayno', 'cueca', 'pogo', 'olabrazos', 'vogue', 'aspersor', 'cancan', 'rebote', 'aplausos', 'brazos'];
 const NAME = { basico: 'Paso básico', cumbia: 'Cumbia', caporal: 'Caporal', robot: 'Robot', disco: 'Disco', runningman: 'Running man',
   moonwalk: 'Moonwalk', guitarra: 'Guitarra al aire', floss: 'Floss', manos: 'Manos arriba', giro: 'Giro', salto: 'Salto y aplauso',
-  twist: 'Twist', charleston: 'Charleston', shuffle: 'Shuffle', morenada: 'Morenada', tinku: 'Tinku', dab: 'Dab' };
+  twist: 'Twist', charleston: 'Charleston', shuffle: 'Shuffle', morenada: 'Morenada', tinku: 'Tinku', dab: 'Dab',
+  saya: 'Saya', huayno: 'Huayno', cueca: 'Cueca', pogo: 'Pogo', olabrazos: 'Ola de brazos', vogue: 'Vogue', aspersor: 'Aspersor', cancan: 'Patadas', rebote: 'Rebote', aplausos: 'Aplausos', brazos: 'Secuencia de brazos' };
 // niveles: en qué nivel aparece cada accesorio (?niveles=10 vuelve al esquema viejo de 10 niveles)
 const LV15 = { band: 2, glasses: 3, phones: 4, hat: 5, shoes: 6, cape: 7, chain: 8, notes: 9, fire: 10, trail: 11, aura: 12, gold: 13, bolts: 14, legend: 15, max: 15 };
 const LV10 = { band: 2, glasses: 3, phones: 99, hat: 4, shoes: 99, cape: 5, chain: 6, notes: 99, fire: 7, trail: 99, aura: 8, gold: 9, bolts: 99, legend: 10, max: 10 };
@@ -933,8 +1027,16 @@ function choreo(b) {
   if (GAL) return;
   const bar = Math.floor(b / 8);
   if (bar === lastBar && !choreo.dirty) return; lastBar = bar; choreo.dirty = false;
+  const fd = fiestaDance(b), pool = ORDER.filter(d => d !== 'basico');
   dancers.forEach((dn, i) => { const p = dn.person, low = p && !p.forever && p.energy < 12;
-    dn.setDance(fiestaDance(b) || fixed || (low ? 'basico' : ORDER[(bar + (mezcla ? i * 3 + (p ? p.hue % 5 : 0) : 0)) % ORDER.length]), b); });
+    if (fd || fixed || low) { dn.setDance(fd || fixed || 'basico', b); dn.rotUntil = 0; return; }
+    if (!mezcla) { dn.setDance(ORDER[bar % ORDER.length], b); dn.rotUntil = 0; return; }       // botón "Rotar": todos el mismo baile
+    if (dn.rotUntil && bar < dn.rotUntil) return;
+    // MÁS VARIACIÓN (2026-12-15): cada muñeco elige al azar, sin repetir sus últimos 8 bailes ni lo que bailan sus vecinos; dura 8 o 16 tiempos
+    const near = new Set(dancers.filter(o => o !== dn && o.grp.visible && Math.abs(o.origin.x - dn.origin.x) < 2.2).map(o => o.dance)), hist = dn.hist || (dn.hist = []);
+    let opts = pool.filter(d => !hist.includes(d) && !near.has(d)); if (!opts.length) opts = pool.filter(d => !hist.includes(d));
+    const nd = opts[Math.floor(Math.random() * opts.length)]; hist.push(nd); if (hist.length > 8) hist.shift();
+    dn.setDance(nd, b); dn.rotUntil = bar + (Math.random() < 0.6 ? 1 : 2); });
 }
 
 /* ════════════════ VISTA DE OVERLAY: entradas, regalos, patadas, trepar, paracaídas, choque de manos ════════════════ */
@@ -1194,20 +1296,6 @@ function startMoonwalk(d, b) {                          // moonwalk de verdad: s
     p.yaw = face * PI / 2; p.mx = 0; p.turn = -face * 0.6; p.mz = 0.35 * k; return mixPose(DANCE.basico(bb + 64), p, k); }, { slide: -face * 2.4, x0, sdur: dur });
   return true;
 }
-function startDomino(b) {                                // dominó: 4 o más vecinos se caen uno tras otro y se levantan de un salto
-  const all = dancers.filter(d => d.grp.visible).sort((a, c) => a.slotX - c.slotX); let grp = [], run = [];
-  for (const d of all) { if (idle(d)) run.push(d); else run = []; if (run.length > grp.length) grp = run.slice(); }
-  if (grp.length < 4) return false; if (grp.length > 7) grp = grp.slice(0, 7);
-  const dir = Math.random() < 0.5 ? 1 : -1, list = dir > 0 ? grp : grp.slice().reverse(), b0 = Math.ceil(b), dl = 0.45, upAt = b0 + list.length * dl + 2.2;
-  list.forEach((d, i) => { const t0 = b0 + i * dl;
-    timed(d, 'domino', b0, upAt - b0 + 2.4, bb => { const fall = ease(clamp((bb - t0) / 0.7, 0, 1)) * (1 - sstep(upAt, upAt + 1.0, bb)), hop = sstep(upAt + 0.7, upAt + 1.0, bb) * (1 - sstep(upAt + 1.2, upAt + 1.7, bb));
-      const p = DANCE.basico(bb + 64), q = base(); q.wheel = -dir * PI / 2 * fall; q.py = -(STAND - 0.13) * fall + 0.25 * hop; q.nod = 0.1 * fall;
-      q.hL = [0.02, -0.56, 0.02]; q.hR = [0.02, -0.56, 0.02]; q.fL = [0.06, 0, 0]; q.fR = [0.06, 0, 0];
-      const wob = i === 0 ? sstep(t0 - 0.6, t0, bb) * (1 - sstep(t0, t0 + 0.3, bb)) : 0; q.lean = -0.1 * wob;
-      if (hop > 0) { q.hL = lerp3(q.hL, [0.3, 0.5, 0.05], hop); q.hR = lerp3(q.hR, [0.3, 0.5, 0.05], hop); }
-      const stiff = sstep(t0 - 0.4, t0, bb) * (1 - sstep(upAt + 1.4, upAt + 2.2, bb)); return mixPose(p, q, stiff); }); });
-  return true;
-}
 function startPareja(b) {                                // vuelta en pareja: se toman de la mano, uno levanta el brazo y el otro gira por debajo (2 veces)
   const order = dancers.filter(idle).sort((a, c) => a.slotX - c.slotX);
   for (let k = 0; k < order.length - 1; k++) { let A = order[k], B2 = order[k + 1]; const gap = B2.origin.x - A.origin.x; if (gap > 2.4 || gap < 0.9) continue;
@@ -1346,8 +1434,8 @@ function director(b) {
     } });
   // regalos que caen (60% justo encima de alguien) · demo: ?ritmo=0.5 = llegan el doble de seguido
   if (!LIVE && b > nextGift) { nextGift = b + num('ritmo', 1) * (2.2 + Math.random() * 3.5); const vis = dancers.filter(d => d.grp.visible && !d.job);
-    const n = 1 + Math.floor(Math.random() * 2.4); for (let k = 0; k < n; k++) { const tgt = vis.length && Math.random() < 0.6 ? vis[Math.floor(Math.random() * vis.length)] : null;
-      spawnGift(tgt ? tgt.origin.x + (Math.random() - 0.5) * 0.1 : lerp(bounds.L + 0.4, bounds.R - 0.4, Math.random()), tgt ? tgt.origin.z : (Math.random() - 0.5) * 0.8); } }
+    const n = 1 + Math.floor(Math.random() * 2.4); for (let k = 0; k < n; k++) { const tgt = !GIFT_RANDOM && vis.length && Math.random() < 0.6 ? vis[Math.floor(Math.random() * vis.length)] : null;
+      spawnGift(tgt ? tgt.origin.x + (Math.random() - 0.5) * 0.1 : lerp(bounds.L + 0.4, bounds.R - 0.4, Math.random()), tgt ? tgt.origin.z : lerp(-0.9, 0.3, Math.random())); } }
   // eventos: trepar + mortal + paracaídas, choque de manos, alguien se va y entra otro
   newAnimFx(b);
   if (b > nextEvent && Q.get('eventos') !== '0') { nextEvent = b + (5 + Math.random() * 4) * clamp(5 / dancers.length, 0.5, 1);   // con más muñecos, más cosas a la vez
@@ -1372,7 +1460,7 @@ function director(b) {
     else if (r < 0.71) { if (!startTorre(b)) startPareja(b); }
     else if (r < 0.79) { if (!startPareja(b)) startDuel(b); }
     else if (r < 0.87) { const v2 = dancers.filter(idle); if (v2.length) startMoonwalk(v2[Math.floor(Math.random() * v2.length)], b); }
-    else if (r < 0.93) { if (!startDomino(b)) startPareja(b); }
+    else if (r < 0.93) { if (!startOla(b)) startPareja(b); }   // (dominó quitado: pedido de Rodrigo 2026-12-15)
     else { const vis2 = dancers.filter(idle); if (vis2.length) startWave(vis2[Math.floor(Math.random() * vis2.length)], b); } }
   }
   // acomodar: muchos regalos en el piso → los recogen y se los llevan / los lanzan fuera
@@ -1744,7 +1832,8 @@ function doSpecial(p, name) {                              // pasos especiales (
   else if (name === 'guitarrazo') timed(d, 'guitarrazo', b0, 8, bb => DANCE.guitarra(s(bb) + 6 + 64 * 16));
   else timed(d, 'festejo', b0, 2, bb => DANCE.salto(s(bb) + 64));
 }
-const fiestaDance = b => nowS() < fiestaUntil ? ['disco', 'cumbia', 'runningman', 'manos'][Math.floor(b / 8) % 4] : null;
+const FIESTA_D = ['disco', 'cumbia', 'runningman', 'manos', 'pogo', 'saya', 'aplausos', 'cancan', 'brazos'];
+const fiestaDance = b => nowS() < fiestaUntil ? FIESTA_D[Math.floor(b / 8) % FIESTA_D.length] : null;
 function startFiesta() { fiestaUntil = Math.max(fiestaUntil, nowS()) + CFG.fiestaSec; choreo.dirty = true; for (const p of onFloor()) doSpecial(p, 'salto'); }
 function sitFloorPose(b) {                                 // cansado: sentado en el piso, respirando
   const o = base(), br = Math.sin(b * PI * 0.5); o.py = 0.2 - STAND; o.lean = -0.12 + 0.04 * br; o.nod = 0.25 + 0.05 * br;
@@ -1792,8 +1881,10 @@ function onGiftCoins(uid, name, pic, coins, giftName, giftId) {
   if (coins >= CFG.fiestaCoins) startFiesta();
   return p;
 }
-function launchGifts(p, src, coins, n) {                   // los regalos de verdad vuelan hacia el bailarín de quien los mandó
+const GIFT_RANDOM = Q.get('regalos') !== 'donador';          // 2026-12-15: los regalos caen en lugares AL AZAR de la pista (?regalos=donador = hacia el bailarín de quien lo mandó)
+function launchGifts(p, src, coins, n) {
   const k = Math.min(n, 8);
+  if (GIFT_RANDOM) { for (let i = 0; i < k; i++) setTimeout(() => { const B = getBounds(); spawnGift(lerp(B.L + 0.5, B.R - 0.5, Math.random()), lerp(-0.9, 0.3, Math.random()), src || '🎁', coins); }, i * 140); return; }
   for (let i = 0; i < k; i++) setTimeout(() => { const d = p && p.d, B = getBounds();
     const tx = d ? (d.job && d.job.k === 'entrar' ? d.slotX : d.origin.x) + (Math.random() - 0.5) * 0.15 : lerp(B.L + 0.5, B.R - 0.5, Math.random());
     spawnGift(tx, d ? d.origin.z : 0, src || '🎁', coins); }, i * 140);
@@ -1921,7 +2012,7 @@ loadPista();
 setTimeout(() => { getBounds(); for (const p of people.values()) if (!p.d) bindDancer(p); }, 300);
 if (Q.get('demo') === '1') setInterval(demoTick, num('demoms', 1300)); else if (Q.get('test') !== '1' || Q.get('ws') === '1') connect();
 
-window.__s3d = { dancers, DANCE, ORDER, render, renderer, scene, gifts, people, handle, getBounds, quie: QUIE, seen: SEEN, checkQuie, anim: { startCaporales, startSerenata, startRonda, startDeslizada, startBreak, startClimb, startRueda, startOla, startConga, startToss, startMoonwalk, startDomino, startPareja, startTorre, curB: () => curB }, setDance: d => { fixed = d; choreo.dirty = true; } };
+window.__s3d = { dancers, DANCE, ORDER, render, renderer, scene, gifts, people, handle, getBounds, quie: QUIE, seen: SEEN, checkQuie, anim: { startCaporales, startSerenata, startRonda, startDeslizada, startBreak, startClimb, startRueda, startOla, startConga, startToss, startMoonwalk, startPareja, startTorre, curB: () => curB }, setDance: d => { fixed = d; choreo.dirty = true; } };
 </script>
 </body>
 </html>

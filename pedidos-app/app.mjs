@@ -11,6 +11,7 @@ import { Reproductor } from './lib/reproductor.mjs';
 import { buscar } from './lib/youtube.mjs';
 import { Detector } from './lib/detector.mjs';
 import { Cola } from './lib/cola.mjs';
+import { Repertorio, cargarRepertorio } from './lib/repertorio.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const ARCH_CFG = process.env.PEDIDOS_CONFIG || path.join(AQUI, 'config.json');
@@ -47,12 +48,26 @@ function registrar(obj) {
   } catch (e) {}
 }
 
-const detector = new Detector(cfg, (m, busqueda, fuente) => {
-  m.pedido = busqueda;
-  registrar({ tipo: 'pedido', usuario: m.uid, nombre: m.nombre, mensaje: m.texto, busqueda, fuente });
-  const it = cola.agregar(m, busqueda, fuente);
-  if (it) aviso(`🎵 ${m.nombre} pidió: ${busqueda}${fuente === 'ia?' ? ' (no muy segura)' : ''}`);
-}, aviso);
+// Repertorio de cola-overlay (DISCO → solo a la lista; CUMBIA → YouTube; ver "repertorioModo")
+const repertorio = new Repertorio();
+async function recargarRepertorio() {
+  const est = await cargarRepertorio(cfg, path.join(AQUI, 'repertorio-cache.html'), path.join(AQUI, '..', 'cola-overlay.html'));
+  if (est.length) { repertorio.cargar(est); console.log(`Repertorio: ${est.map(s => `${s.label} ${s.list.length} (${(cfg.repertorioModo || {})[s.key] || 'lista'})`).join(', ')}`); }
+  else aviso('No pude leer el repertorio de cola-overlay; todo se busca en YouTube');
+}
+recargarRepertorio();
+setInterval(recargarRepertorio, 30 * 60000);
+
+function pedido(m, busqueda, fuente, ref = null) {
+  // si se parece lo suficiente a una canción del repertorio, es esa
+  if (!ref) { const r = repertorio.buscar(m.texto, false) || repertorio.buscar(busqueda, false); if (r) ref = r.ref; }
+  const nombreCancion = ref ? `${ref.title} (${ref.label} · ${ref.band})` : busqueda;
+  m.pedido = nombreCancion;
+  registrar({ tipo: 'pedido', usuario: m.uid, nombre: m.nombre, mensaje: m.texto, busqueda, fuente, repertorio: ref ? `${ref.style} ${ref.num}` : '' });
+  const it = cola.agregar(m, busqueda, fuente, ref);
+  if (it && !(it.tambien || []).includes(m.nombre)) aviso(`🎵 ${m.nombre} pidió: ${nombreCancion}${fuente === 'ia?' ? ' (no muy segura)' : ''}`);
+}
+const detector = new Detector(cfg, pedido, aviso);
 if (cfg.detector === 'ia' && !cfg.claveAnthropic) aviso('Sin clave de Anthropic en config.json: detecto pedidos con reglas (pon…, toca…, !cancion …)');
 
 cola.on('aviso', aviso);
@@ -93,6 +108,7 @@ function accion(a) {
     case 'auto': cfg.reproduccionAuto = !!a.v; break;
     case 'detector': cfg.detector = a.v === 'ia' ? 'ia' : 'reglas'; break;
     case 'vaciar': cola.vaciar(); break;
+    case 'tocada': cola.tocada(+a.id); break;
   }
   difundir();
 }
@@ -137,7 +153,11 @@ function conectarTikFinity() {
       if (texto.startsWith('!') && esMod && comando(texto)) return;
       const m = { k: chatK++, uid, nombre, texto, t: Date.now() };
       chat.push(m); if (chat.length > 60) chat.shift();
-      if (cfg.detectar !== false) detector.mensaje(m);
+      if (cfg.detectar !== false) {
+        const r = repertorio.buscar(texto);                 // canción del repertorio: al toque, sin preguntar a la IA
+        if (r) pedido(m, `${r.ref.band} - ${r.ref.title}`, 'repertorio', r.ref);
+        else detector.mensaje(m);
+      }
       difundir();
     } else if (msg.event === 'gift') {
       if (d.repeatEnd === false) return;                    // esperar fin del combo

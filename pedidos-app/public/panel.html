@@ -30,6 +30,8 @@
   .video a { color: #9cc9ff; text-decoration: none; }
   .err { color: #ff8a80; font-size: 12.5px; }
   .sombrero { background: #3d2a12; }
+  .rep { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11.5px; font-weight: 800; color: #111; background: var(--c); }
+  button.verde { background: #1f7a3a; }
   .chat div { padding: 4px 0; border-bottom: 1px solid #2a2d35; display: flex; gap: 6px; align-items: baseline; }
   .chat div span.t { flex: 1; }
   .chat .ped { color: #7ee2a8; }
@@ -106,10 +108,11 @@ function pintar() {
   $('cola').innerHTML = S.items.length ? S.items.map((it, i) => `<tr class="${it.sombrero ? 'sombrero' : ''}">
     <td class="n">${i + 1}</td>
     <td>${it.sombrero ? '🎩 ' : ''}<b>${esc(it.nombre)}</b> <span class="orig">“${esc(it.original)}”</span><br>
-      🔎 ${esc(it.busqueda)}${it.fuente === 'ia?' ? ' <span class="orig">(IA no muy segura)</span>' : ''}<br>
-      ${it.estado === 'buscando' ? '<span class="orig">buscando…</span>' : it.video ? `<span class="video">▶ <a href="https://www.youtube.com/watch?v=${esc(it.video.id)}" target="_blank">${esc(it.video.titulo)}</a> · ${mmss(it.video.duracion)}</span>` : ''}
+      ${it.tambien && it.tambien.length ? `<span class="orig">➕ también: ${esc(it.tambien.join(', '))}</span><br>` : ''}
+      ${it.repertorio ? `<span class="rep" style="--c:${esc(it.repertorio.color)}">${esc(it.repertorio.label)} ${it.repertorio.num}</span> <b>${esc(it.repertorio.title)}</b> · ${esc(it.repertorio.band)}<br>` : `🔎 ${esc(it.busqueda)}${it.fuente === 'ia?' ? ' <span class="orig">(IA no muy segura)</span>' : ''}<br>`}
+      ${it.estado === 'manual' ? '<span class="orig">🎸 la pones tú (no se busca en YouTube)</span>' : it.estado === 'buscando' ? '<span class="orig">buscando…</span>' : it.video ? `<span class="video">▶ <a href="https://www.youtube.com/watch?v=${esc(it.video.id)}" target="_blank">${esc(it.video.titulo)}</a> · ${mmss(it.video.duracion)}</span>` : ''}
       ${it.error ? `<div class="err">✖ ${esc(it.error)}</div>` : ''}</td>
-    <td class="acc"><button class="chico" title="Subir al tope" onclick="enviar({a:'subir',id:${it.id}})">⬆</button>
+    <td class="acc">${it.estado === 'manual' ? `<button class="chico verde" title="Ya la toqué: sacar de la cola" onclick="enviar({a:'tocada',id:${it.id}})">✓</button> ` : ''}<button class="chico" title="Subir al tope" onclick="enviar({a:'subir',id:${it.id}})">⬆</button>
       <button class="chico" title="Corregir búsqueda" onclick="editar(${it.id})">✎</button>
       <button class="chico rojo" title="No era un pedido / quitar" onclick="enviar({a:'falso',id:${it.id}})">✕</button></td></tr>`).join('')
     : '<tr><td class="vacio">La cola está vacía</td></tr>';

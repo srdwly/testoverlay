@@ -155,6 +155,7 @@ setInterval(() => afin.revisar([cola.actual, ...cola.items]), 2000);
 // Ritmo para el overlay de brasas (brasas.html): golpes y energía de cada pedido, analizados mientras espera
 const ritmo = new Ritmo(cfg, AQUI, aviso);
 ritmo.onCambio = () => difundir();
+ritmo.enMemoria = id => rep.enMemoria(id);      // reusa la canción precargada en vez de bajarla otra vez
 setInterval(() => ritmo.revisar([cola.actual, ...cola.items]), 2000);
 
 // Precarga: la primera de la cola se baja a memoria mientras suena la actual (o mientras esperas para darle ▶)

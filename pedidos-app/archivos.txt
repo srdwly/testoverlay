@@ -13,6 +13,8 @@ lib/salida-web.mjs
 lib/repertorio.mjs
 lib/reproductor.mjs
 lib/youtube.mjs
+lib/afinacion.mjs
+afinacion.py
 package-lock.json
 package.json
 public/overlay.html

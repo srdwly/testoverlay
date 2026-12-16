@@ -193,7 +193,7 @@ function pintar() {
   $('saltar').disabled = !S.actual && !prim;
   const a = S.actual;
   $('sonando').innerHTML = a ? `<div class="tit">${a.sombrero ? '🎩 ' : ''}${esc(a.video ? a.video.titulo : a.repertorio ? a.repertorio.title + ' · ' + a.repertorio.band : a.busqueda)}</div>
-    <div class="sub">${a.manual ? '🎸 la tocas tú · ' : ''}pidió <b>${esc(a.nombre)}</b> · “${esc(a.original)}” · ${mmss(a.pos)}${a.video ? ' / ' + mmss(a.video.duracion) : ''}</div>` : `<div class="vacio">${!prim ? 'Nada sonando' : prim.estado === 'manual' ? '🎸 La primera la tocas tú: ▶ Reproducir la pone en Sonando (🔎 YT si prefieres el audio de la app)' : '▶ Reproducir toca la primera de la cola con el audio de la app · ⏭ Saltar si la tocaste con tu backing'}</div>`;
+    ${a.afin ? `<div style="margin-top:2px">${afinTxt(a, false)}</div>` : ''}<div class="sub">${a.manual ? '🎸 la tocas tú · ' : ''}pidió <b>${esc(a.nombre)}</b> · “${esc(a.original)}” · ${mmss(a.pos)}${a.video ? ' / ' + mmss(a.video.duracion) : ''}</div>` : `<div class="vacio">${!prim ? 'Nada sonando' : prim.estado === 'manual' ? '🎸 La primera la tocas tú: ▶ Reproducir la pone en Sonando (🔎 YT si prefieres el audio de la app)' : '▶ Reproducir toca la primera de la cola con el audio de la app · ⏭ Saltar si la tocaste con tu backing'}</div>`;
   if (Date.now() - tonoLocalT > 1500) { centsAct = a ? a.cents || 0 : 0; }
   $('cents').textContent = (centsAct > 0 ? '+' : '') + centsAct + ' ¢';
   document.querySelectorAll('.tono button').forEach(b => b.disabled = !a || !!a.manual);
@@ -202,6 +202,7 @@ function pintar() {
   if (arrastrando == null) $('cola').innerHTML = S.items.length ? S.items.map((it, i) => `<tr class="${it.sombrero ? 'sombrero' : ''}" draggable="true" data-id="${it.id}" data-i="${i}">
     <td class="n" title="Arrastra para cambiar el orden">⠿ ${i + 1}</td>
     <td>${it.sombrero ? '🎩 ' : ''}<b>${esc(it.nombre)}</b> <span class="orig">“${esc(it.original)}”</span><br>
+      ${it.afin ? afinTxt(it, true) + '<br>' : ''}
       ${S.tonos && S.tonos[it.id] ? `<span class="ct">🎚 ${S.tonos[it.id] > 0 ? '+' : ''}${S.tonos[it.id]} ¢ guardado</span><br>` : ''}
       ${it.tambien && it.tambien.length ? `<span class="orig">➕ también: ${esc(it.tambien.join(', '))}</span><br>` : ''}
       ${it.repertorio ? `<span class="rep" style="--c:${esc(it.repertorio.color)}">${esc(it.repertorio.label)} ${it.repertorio.num}</span> <b>${esc(it.repertorio.title)}</b> · ${esc(it.repertorio.band)}<br>` : `🔎 ${esc(it.busqueda)}${it.fuente === 'ia?' ? ' <span class="orig">(IA no muy segura)</span>' : ''}<br>`}
@@ -217,6 +218,17 @@ function pintar() {
   $('avisos').innerHTML = S.avisos.slice().reverse().map(a => `<div>${new Date(a.t).toLocaleTimeString('es-BO')} · ${esc(a.texto)}</div>`).join('');
 }
 let centsAct = 0, tonoLocalT = 0;
+// Afinación medida (La = 440): texto + botón para corregirla con el tono
+function afinTxt(it, enCola) {
+  const f = it.afin; if (!f) return '';
+  if (f.cents == null) return `<span class="orig">🎼 ${esc(f.estado === 'midiendo' ? 'midiendo afinación…' : f.estado)}</span>`;
+  const n = v => (v > 0 ? '+' : '') + String(v).replace('.', ',');
+  const corr = Math.round(-f.cents);
+  const aviso = f.estado === 'cambia durante la canción' ? ' ⚠ cambia a mitad' : f.estado.startsWith('no se puede') ? ' (poco segura)' : '';
+  const ok = Math.abs(f.cents) <= 5;
+  const boton = ok ? '' : ` <button class="chico" title="Poner el tono en ${n(corr)} ¢ para que suene en 440" onclick="${enCola ? `enviar({a:'tonoDe',id:${it.id},v:${corr}})` : `tonoA(${corr})`}">→ 440 (${n(corr)} ¢)</button>`;
+  return `<span class="${ok ? 'orig' : 'ct'}">🎼 La ${String(f.la_hz).replace('.', ',')} Hz (${n(f.cents)} ¢)${ok ? ' ✓' : ''}${aviso}</span>${boton}`;
+}
 // ---------- ordenar la cola arrastrando ----------
 let arrastrando = null;
 const filaDe = e => e.target.closest && e.target.closest('#cola tr[data-id]');
@@ -243,8 +255,8 @@ function tono(d) { tonoA(centsAct + d); }
 function editar(id) { const it = S.items.find(x => x.id === id); const q = prompt('Búsqueda en YouTube:', it ? it.busqueda : ''); if (q) enviar({ a: 'editar', id, q }); }
 function deChat(k) { const m = S.chat.find(x => x.k === k); const q = prompt('¿Qué busco en YouTube?', m ? m.texto : ''); if (q) enviar({ a: 'agregarDeChat', k, q }); }
 $('pausa').onclick = () => enviar({ a: S && (S.pausado || !S.actual) ? 'sigue' : 'pausa' });
-$('atras').onclick = () => enviar({ a: 'mover', s: -10 });
-$('adelante').onclick = () => enviar({ a: 'mover', s: 10 });
+$('atras').onclick = () => enviar({ a: 'saltarSeg', s: -10 });
+$('adelante').onclick = () => enviar({ a: 'saltarSeg', s: 10 });
 $('saltar').onclick = () => enviar({ a: 'saltar' });
 $('vol').oninput = e => { arrastrandoVol = true; $('volTxt').textContent = e.target.value + '%'; enviar({ a: 'vol', v: e.target.value / 100 }); };
 $('vol').onchange = () => { arrastrandoVol = false; };

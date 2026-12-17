@@ -13,6 +13,7 @@ import { Detector } from './lib/detector.mjs';
 import { Cola } from './lib/cola.mjs';
 import { Repertorio, cargarRepertorio } from './lib/repertorio.mjs';
 import { Afinacion } from './lib/afinacion.mjs';
+import { Locales } from './lib/locales.mjs';
 import { Ritmo } from './lib/ritmo.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
@@ -51,6 +52,7 @@ function guardarTono(it, cents) {
 const emisor = new SalidaWeb();   // el audio va por el WebSocket a la pestaña del panel (Chrome lo reproduce)
 const rep = new Reproductor(cfg, emisor);
 const cola = new Cola(cfg, q => buscar(cfg, q));
+cola.locales = new Locales(cfg, t => aviso(t));
 try { cola.cargar(JSON.parse(fs.readFileSync(ARCH_ESTADO, 'utf8'))); } catch (e) {}
 const chat = [];   // últimos mensajes para el panel
 
@@ -185,6 +187,8 @@ function accion(a) {
     }
     case 'saltarSeg': if (rep.sonando) rep.mover(Math.max(-60, Math.min(60, +a.s || 0))); break;
     case 'tocarYa': { const it = cola.items.find(x => x.id === +a.id); if (it && (it.estado === 'manual' ? tocarYo(it) : tocar(it))) enMarcha = !!cfg.reproduccionAuto; break; }
+    case 'version': cola.version(+a.id, String(a.v || '')); break;
+    case 'yo': { const it = cola.items.find(x => x.id === +a.id); if (it && tocarYo(it)) enMarcha = !!cfg.reproduccionAuto; break; }
     case 'buscarYT': cola.buscarEnYT(+a.id); break;
     case 'vol': rep.vol = Math.max(0, Math.min(1.5, +a.v || 0)); break;
     case 'quitar': cola.quitar(+a.id); break;

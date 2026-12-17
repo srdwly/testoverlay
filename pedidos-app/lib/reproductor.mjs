@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import http from 'node:http';
+import fs from 'node:fs';
 import { PassThrough } from 'node:stream';
 
 const ADELANTO_S = 0.08;                 // cuánto se adelanta el envío al reloj (colchón para la pestaña)
@@ -29,6 +30,14 @@ export class Reproductor extends EventEmitter {
   // ---------- descarga a memoria ----------
   bajar(item) {
     const d = { id: item.video.id, trozos: [], fin: false, error: '', oyentes: new Set() };
+    if (item.video.ruta) {                               // pista propia de la carpeta: se lee del disco a la memoria
+      const st = fs.createReadStream(item.video.ruta);
+      d.yt = { kill: () => st.destroy() };
+      st.on('data', c => { d.trozos.push(c); for (const r of d.oyentes) r.write(c); });
+      st.on('error', e => { d.error = 'no pude leer ' + item.video.ruta + ' (' + e.message + ')'; });
+      st.on('close', () => { d.fin = true; for (const r of d.oyentes) r.end(); d.oyentes.clear(); });
+      return d;
+    }
     const url = 'https://www.youtube.com/watch?v=' + item.video.id;
     d.yt = spawn(this.cfg.ytdlp, ['-f', 'bestaudio/best', '-o', '-', '--quiet', '--no-warnings', '--no-part', '--no-playlist', url],
       { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
@@ -69,7 +78,7 @@ export class Reproductor extends EventEmitter {
 
   servir(req, res) {
     const d = this.descarga;
-    if (!d || req.url !== '/' + d.id) { res.writeHead(404); return res.end(); }
+    if (!d || req.url !== '/' + encodeURIComponent(d.id)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
     for (const c of d.trozos) res.write(c);
     if (d.fin) return res.end();
@@ -116,7 +125,7 @@ export class Reproductor extends EventEmitter {
   decodificar(item, desde) {
     const previo = this.actual;
     if (previo) this.matar(previo, false);
-    const url = `http://127.0.0.1:${this.srv.address().port}/${item.video.id}`;
+    const url = `http://127.0.0.1:${this.srv.address().port}/${encodeURIComponent(item.video.id)}`;
     const f = this.filtros(item);
     const ff = spawn(this.cfg.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-stdin',
       ...(desde > 0 ? ['-ss', desde.toFixed(2)] : []), '-i', url,    // -ss antes de -i: salta sin pasar lo anterior por los filtros (rápido)

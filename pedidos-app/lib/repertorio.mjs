@@ -2,9 +2,9 @@
 // aunque vengan mal escritos. Misma lógica de búsqueda que cola-overlay.
 import fs from 'node:fs';
 
-const norm = t => String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-const STOP = new Set('de la el los las y a en un una mi tu te me se que por favor porfa porfis plis pls please pon ponme ponga toca tocame toque cancion tema del al o con para lo le su quiero'.split(' '));
-const words = t => norm(t).split(' ').filter(Boolean);
+export const norm = t => String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+export const STOP = new Set('de la el los las y a en un una mi tu te me se que por favor porfa porfis plis pls please pon ponme ponga toca tocame toque cancion tema del al o con para lo le su quiero'.split(' '));
+export const words = t => norm(t).split(' ').filter(Boolean);
 const CHAT_STOP = new Set('hola holi buenas buenos noches tardes dias saludos saludo desde para mi bro hermano hermana amigo amiga profe rodri rodrigo master crack genio grande gracias bendiciones besos abrazo abrazos jaja jajaja xd siii si no ya muy bien buena bueno lindo linda hermoso hermosa otra vez mas ese esa esta este temazo tema cancion canciones porfavor xfa xfavor plis pliss please quiero queremos toca tocame tocate pon ponme ponla dale escuchar oir pasa pasame canta cantame'.split(' '));
 const COMMON = new Set('amor amiga amigo princesa cerveza cervezas jamas sola solo ven basta celosa regresa tormenta promesa lagrimas soledad suenos traicionera siempre volvere sufrire lloraras cuentame juana maribel isabel roxana julieta leny'.split(' '));
 

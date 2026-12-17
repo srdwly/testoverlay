@@ -206,7 +206,8 @@ function pintar() {
       ${S.tonos && S.tonos[it.id] ? `<span class="ct">🎚 ${S.tonos[it.id] > 0 ? '+' : ''}${S.tonos[it.id]} ¢ guardado</span><br>` : ''}
       ${it.tambien && it.tambien.length ? `<span class="orig">➕ también: ${esc(it.tambien.join(', '))}</span><br>` : ''}
       ${it.repertorio ? `<span class="rep" style="--c:${esc(it.repertorio.color)}">${esc(it.repertorio.label)} ${it.repertorio.num}</span> <b>${esc(it.repertorio.title)}</b> · ${esc(it.repertorio.band)}<br>` : `🔎 ${esc(it.busqueda)}${it.fuente === 'ia?' ? ' <span class="orig">(IA no muy segura)</span>' : ''}<br>`}
-      ${it.estado === 'manual' ? '<span class="orig">🎸 la pones tú (no se busca en YouTube)</span>' : it.estado === 'buscando' ? '<span class="orig">buscando…</span>' : it.video ? `<span class="video">▶ <a href="https://www.youtube.com/watch?v=${esc(it.video.id)}" target="_blank">${esc(it.video.titulo)}</a> · ${mmss(it.video.duracion)}</span>` : ''}
+      ${it.estado === 'manual' ? '<span class="orig">🎸 la pones tú (no se busca en YouTube)</span>' : it.estado === 'buscando' ? '<span class="orig">buscando…</span>' : it.video ? (it.video.ruta ? `<span class="video">💿 <b>${esc(it.video.tipo)}</b> · ${esc(it.video.titulo)}${it.video.duracion ? ' · ' + mmss(it.video.duracion) : ''}</span>` : `<span class="video">▶ <a href="https://www.youtube.com/watch?v=${esc(it.video.id)}" target="_blank">${esc(it.video.titulo)}</a> · ${mmss(it.video.duracion)}</span>`) : ''}
+      ${versionesTxt(it)}
       ${it.error ? `<div class="err">✖ ${esc(it.error)}</div>` : ''}</td>
     <td class="acc">${it.estado === 'manual' ? `<button class="chico verde" title="La toco yo ahora: pasa a Sonando (sin audio de la app)" onclick="enviar({a:'tocarYa',id:${it.id}})">🎸 Sonando</button> <button class="chico" title="Prefiero el audio de la app: buscarla en YouTube" onclick="enviar({a:'buscarYT',id:${it.id}})">🔎 YT</button> <button class="chico" title="Ya la toqué: sacar de la cola" onclick="enviar({a:'tocada',id:${it.id}})">✓</button> ` : ''}<span class="flechas" style="display:inline-block;vertical-align:middle"><button class="chico" title="Subir uno" onclick="enviar({a:'mover',id:${it.id},pos:${i - 1}})" ${i ? '' : 'disabled'}>▲</button><button class="chico" title="Bajar uno" onclick="enviar({a:'mover',id:${it.id},pos:${i + 1}})" ${i < S.items.length - 1 ? '' : 'disabled'}>▼</button></span>
       ${it.estado === 'lista' ? `<button class="chico verde" title="Tocar esta ahora con el audio de la app" onclick="enviar({a:'tocarYa',id:${it.id}})">▶</button> ` : ''}<button class="chico" title="Subir al tope" onclick="enviar({a:'subir',id:${it.id}})">⬆</button>
@@ -218,6 +219,15 @@ function pintar() {
   $('avisos').innerHTML = S.avisos.slice().reverse().map(a => `<div>${new Date(a.t).toLocaleTimeString('es-BO')} · ${esc(a.texto)}</div>`).join('');
 }
 let centsAct = 0, tonoLocalT = 0;
+// Pistas propias (💿 sin guitarra / corto): botones para cambiar de versión o ir a YouTube, y 🎸 para tocarla tú
+function versionesTxt(it) {
+  if (!it.repertorio || it.estado === 'manual') return '';
+  const b = [], actual = it.video && it.video.id;
+  for (const v of it.versiones || []) if (v.id !== actual) b.push(`<button class="chico" title="${esc(v.titulo)}" onclick="enviar({a:'version',id:${it.id},v:'${esc(v.id).replace(/'/g, "\\'")}'})">💿 ${esc(v.tipo)}</button>`);
+  if ((it.versiones || []).length && it.video && it.video.ruta) b.push(`<button class="chico" title="Usar la de YouTube" onclick="enviar({a:'version',id:${it.id},v:'yt'})">🔎 YT</button>`);
+  b.push(`<button class="chico" title="La toco yo: pasa a Sonando sin audio de la app" onclick="enviar({a:'yo',id:${it.id}})">🎸 yo</button>`);
+  return '<div style="margin-top:3px">' + b.join(' ') + '</div>';
+}
 // Afinación medida (La = 440): texto + botón para corregirla con el tono
 function afinTxt(it, enCola) {
   const f = it.afin; if (!f) return '';

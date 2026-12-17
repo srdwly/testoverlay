@@ -39,14 +39,15 @@ export class Afinacion {
     this.ocupado = true;
     it.afin = { estado: 'midiendo' };
     const id = it.video.id, seg = this.cfg.afinacionSegundos || 120;
-    const yt = spawn(this.cfg.ytdlp, ['-f', 'bestaudio/best', '-o', '-', '--quiet', '--no-warnings', '--no-part', '--no-playlist', 'https://www.youtube.com/watch?v=' + id],
+    const local = it.video.ruta;                     // pista propia: ffmpeg la lee directo del disco
+    const yt = local ? spawn(process.execPath, ['-e', ''], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }) : spawn(this.cfg.ytdlp, ['-f', 'bestaudio/best', '-o', '-', '--quiet', '--no-warnings', '--no-part', '--no-playlist', 'https://www.youtube.com/watch?v=' + id],
       { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
-    const ff = spawn(this.cfg.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-threads', '1', '-i', 'pipe:0', '-t', String(seg), '-f', 'f32le', '-ac', '1', '-ar', '22050', 'pipe:1'],
+    const ff = spawn(this.cfg.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-threads', '1', '-i', local || 'pipe:0', '-t', String(seg), '-f', 'f32le', '-ac', '1', '-ar', '22050', 'pipe:1'],
       { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
     const py = spawn(this.python, [path.join(this.aqui, 'afinacion.py')], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, RITMO_HILOS: String(this.cfg.ritmoHilos || 1) } });
     for (const p of [yt, ff, py]) { try { os.setPriority(p.pid, os.constants.priority.PRIORITY_LOW); } catch (e) {} p.on('error', () => {}); }
     for (const s of [ff.stdin, py.stdin]) s.on('error', () => {});
-    yt.stdout.pipe(ff.stdin);
+    if (local) ff.stdin.end(); else yt.stdout.pipe(ff.stdin);
     ff.stdout.pipe(py.stdin);
     ff.on('close', () => { try { yt.kill(); } catch (e) {} });
     let out = '';

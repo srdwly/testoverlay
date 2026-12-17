@@ -70,7 +70,17 @@ export class Cola extends EventEmitter {
 
   async resolver(it) {
     it.error = '';
-    if (this.modoDe(it.repertorio) === 'lista' && !it.forzarYT) { it.estado = 'manual'; it.video = null; return this.cambio(); }   // la tocas tú aparte
+    // Pista propia (D:\Discos mp3: "sin guitarra" y después "corto") para los estilos de "estilosLocales"
+    const vers = (this.locales && this.locales.versiones(it.repertorio)) || [];
+    it.versiones = vers.map(v => ({ id: v.id, tipo: v.tipo, titulo: v.titulo }));
+    if (vers.length && !it.forzarYT) {
+      it.video = vers.find(v => v.id === it.elegida) || vers[0];
+      const otro = this.items.find(x => x !== it && x.video?.id === it.video.id);
+      if (otro) { this.items.splice(this.items.indexOf(it), 1); this.sumarse(otro, { nombre: it.nombre }, it.uid, it.sombrero); return; }
+      it.estado = 'lista'; return this.cambio();
+    }
+    const sinPista = it.repertorio && this.locales && this.locales.activo(it.repertorio.style);   // sin pista propia → YouTube
+    if (this.modoDe(it.repertorio) === 'lista' && !it.forzarYT && !sinPista) { it.estado = 'manual'; it.video = null; return this.cambio(); }   // la tocas tú aparte
     it.estado = 'buscando';
     const pedida = it.busqueda;
     try {
@@ -173,6 +183,12 @@ export class Cola extends EventEmitter {
     return it;
   }
   // Una de "la pones tú" que prefieres con el audio de la app: se busca en YouTube
+  // Elegir otra versión: 'yt' = YouTube, o el id de una pista propia
+  version(id, v) {
+    const it = this.items.find(x => x.id === id); if (!it) return;
+    if (v === 'yt') it.forzarYT = true; else { it.forzarYT = false; it.elegida = v; }
+    it.video = null; this.resolver(it); this.cambio();
+  }
   buscarEnYT(id) { const it = this.items.find(x => x.id === id); if (!it) return; it.forzarYT = true; this.resolver(it); this.cambio(); }
   terminoActual() { this.actual = null; this.cambio(); }
 }

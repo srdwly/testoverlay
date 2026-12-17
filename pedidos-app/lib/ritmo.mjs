@@ -30,7 +30,7 @@ export class Ritmo {
 
   // Toma el primer pedido sin analizar: la que suena primero, después la cola en orden
   revisar(items) {
-    if (!this.listo || this.ocupado) return;
+    if (!this.listo || this.ocupado || this.esperar?.()) return;   // nunca a la vez que la afinación
     for (const it of items) {
       if (!it || !it.video?.id || it.ritmoFallo) continue;
       const c = this.cache[it.video.id];
@@ -49,7 +49,7 @@ export class Ritmo {
     let cancelado = false;
     const ff = spawn(this.cfg.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-threads', '1', '-i', 'pipe:0', '-t', String(seg), '-f', 'f32le', '-ac', '2', '-ar', '44100', 'pipe:1'],
       { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
-    const py = spawn(this.python, [path.join(this.aqui, 'ritmo.py')], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, RITMO_HILOS: String(this.cfg.ritmoHilos || 1) } });
+    const py = spawn(this.python, [path.join(this.aqui, 'ritmo.py')], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, RITMO_HILOS: String(this.cfg.ritmoHilos || 1), RITMO_PAUSA: String(this.cfg.ritmoPausa ?? 1) } });
     const procesos = [yt, ff, py].filter(Boolean);
     for (const p of procesos) { try { os.setPriority(p.pid, os.constants.priority.PRIORITY_LOW); } catch (e) {} p.on('error', () => {}); }   // prioridad mínima: OBS siempre primero
     for (const s of [ff.stdin, py.stdin]) s.on('error', () => {});

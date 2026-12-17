@@ -5,7 +5,10 @@ Lo usa la app de pedidos: recibe por la entrada estándar el audio en mono, floa
 Necesita librosa (pip install librosa). Mismo método que medir_afinacion de notas-ritmo-demo/preparar.py,
 pero sin Demucs: separa la parte armónica con HPSS (más liviano) para que la batería no moleste.
 Solo se sabe el desvío dentro de ±50 cents: un semitono exacto abajo se ve como 440."""
-import json, sys, time
+import json, os, sys, time
+# un solo hilo: corre durante el live y no debe quitarle núcleos a OBS ni a Live Studio
+for _v in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMBA_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+    os.environ[_v] = os.environ.get("RITMO_HILOS", "1")
 import numpy as np
 
 SR = 22050

@@ -14,6 +14,8 @@ HILOS = os.environ.get("RITMO_HILOS", "1")
 for _v in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMBA_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
     os.environ[_v] = HILOS
 import numpy as np
+# pausa entre pasos: después de cada paso descansa PAUSA × lo que tardó (1 = tarda el doble pero usa la mitad del procesador)
+PAUSA = float(os.environ.get("RITMO_PAUSA", "1"))
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 # el modelo de Demucs ya está bajado en notas-ritmo-demo/.modelos: se reusa, no se baja otra vez
@@ -143,17 +145,28 @@ def brillo(est):
     return [round(float(v), 2) for v in uniform_filter1d(c, 5)]
 
 
+def paso(f, *a):
+    """Hace un paso y luego descansa, para que el procesador quede libre a ratos (OBS y Live Studio primero)."""
+    t = time.perf_counter()
+    r = f(*a)
+    if PAUSA > 0:
+        time.sleep(min(30.0, (time.perf_counter() - t) * PAUSA))
+    return r
+
+
 def analizar(est):
     t0 = time.perf_counter()
-    bat, bat44, separador = separar_bateria(est)
+    bat, bat44, separador = paso(separar_bateria, est)
     t_sep = time.perf_counter() - t0
-    bombo, caja, tom, fills, tempo = golpes_bateria(bat)
-    juego = fills_del_juego(bat44)
+    bombo, caja, tom, fills, tempo = paso(golpes_bateria, bat)
+    juego = paso(fills_del_juego, bat44)
     origen_fills = "propio"
     if juego is not None:
         fills, origen_fills = juego, "juego"
+    ener = paso(energia, est)
+    bril = paso(brillo, est)
     return {"v": 3, "dur": round(est.shape[1] / SR_IN, 2), "tempo": round(tempo, 1), "fps": FPS,
-            "bombo": bombo, "caja": caja, "tom": tom, "fills": fills, "energia": energia(est), "brillo": brillo(est),
+            "bombo": bombo, "caja": caja, "tom": tom, "fills": fills, "energia": ener, "brillo": bril,
             "separador": separador, "fills_de": origen_fills, "seg_separar": round(t_sep, 2), "seg_total": round(time.perf_counter() - t0, 2)}
 
 

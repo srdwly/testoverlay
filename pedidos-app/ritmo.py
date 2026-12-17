@@ -9,6 +9,10 @@ con golpes. Si Demucs no está instalado usa la separación de librosa (HPSS), m
 Hi-hat, shakers y platos se ignoran a propósito (pedido de Rodrigo: solo bombo, caja y fills).
 """
 import json, os, sys, time
+# un solo hilo: el análisis corre durante el live y no debe quitarle núcleos a OBS (tarda un poco más, da igual)
+HILOS = os.environ.get("RITMO_HILOS", "1")
+for _v in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMBA_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+    os.environ[_v] = HILOS
 import numpy as np
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -36,6 +40,7 @@ def separar_bateria(est):
         mono = librosa.resample(est.mean(0), orig_sr=SR_IN, target_sr=SR)
         perc = librosa.effects.percussive(mono, margin=3.0)
         return perc, librosa.resample(perc, orig_sr=SR, target_sr=SR_IN), "hpss"
+    torch.set_num_threads(int(HILOS))
     disp = "cuda" if torch.cuda.is_available() else "cpu"
     modelo = get_model("htdemucs").to(disp).eval()
     wav = torch.from_numpy(est).float()

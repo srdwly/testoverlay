@@ -60,6 +60,7 @@ La música suena en la pestaña del panel (`http://localhost:8787/`) en Chrome, 
 - Separa la batería con Demucs, que ya está en `notas-ritmo-demo\.venv` (usa la GPU unos segundos por canción y luego la suelta). Sin Demucs usa librosa, que es más liviano pero menos preciso.
 - Si las chispas se adelantan o se atrasan al sonido: `brasas.html?retraso=150` (en ms; más alto = la animación va más tarde). `?fuerza=0.7` la hace más suave.
 - Las canciones que tocas tú (🎸) no tienen audio que seguir: ahí las brasas se apagan. Las que no alcanzaron a analizarse solo muestran brasas suaves, sin golpes.
+- Para gastar menos procesador: dibuja a media resolución y a 30 cuadros por segundo (`?calidad=1` y `?fps=60` para la máxima). El análisis usa 1 solo núcleo y prioridad mínima (`"ritmoHilos"` en config.json para darle más).
 - `"ritmo": false` en config.json lo apaga; `"ritmoMinutos"` (12) es cuánto de cada canción analiza.
 
 ### Repertorio de cola-overlay

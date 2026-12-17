@@ -8,6 +8,8 @@
 
   "colaOverlay": "https://srdwly.github.io/testoverlay/cola-overlay.html",
   "repertorioModo": { "disco": "lista", "cumbia": "youtube" },
+  "carpetaLocal": "D:\\Discos mp3",
+  "estilosLocales": ["disco"],
 
   "tikfinity": "ws://localhost:21213/",
   "duenos": ["rodrigovelizguitar"],

@@ -14,6 +14,7 @@ lib/repertorio.mjs
 lib/reproductor.mjs
 lib/youtube.mjs
 lib/afinacion.mjs
+lib/locales.mjs
 afinacion.py
 package-lock.json
 package.json

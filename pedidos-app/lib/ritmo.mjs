@@ -30,7 +30,7 @@ export class Ritmo {
 
   // Toma el primer pedido sin analizar: la que suena primero, después la cola en orden
   revisar(items) {
-    if (!this.listo || this.ocupado) return;
+    if (!this.listo || this.ocupado || this.esperar?.()) return;   // nunca a la vez que la afinación
     for (const it of items) {
       if (!it || !it.video?.id || it.ritmoFallo) continue;
       const c = this.cache[it.video.id];
@@ -47,11 +47,11 @@ export class Ritmo {
     const yt = mem ? null : spawn(this.cfg.ytdlp, ['-f', 'bestaudio/best', '-o', '-', '--quiet', '--no-warnings', '--no-part', '--no-playlist', 'https://www.youtube.com/watch?v=' + id],
       { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
     let cancelado = false;
-    const ff = spawn(this.cfg.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-t', String(seg), '-f', 'f32le', '-ac', '2', '-ar', '44100', 'pipe:1'],
+    const ff = spawn(this.cfg.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-threads', '1', '-i', 'pipe:0', '-t', String(seg), '-f', 'f32le', '-ac', '2', '-ar', '44100', 'pipe:1'],
       { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
-    const py = spawn(this.python, [path.join(this.aqui, 'ritmo.py')], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const py = spawn(this.python, [path.join(this.aqui, 'ritmo.py')], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, RITMO_HILOS: String(this.cfg.ritmoHilos || 1), RITMO_PAUSA: String(this.cfg.ritmoPausa ?? 1) } });
     const procesos = [yt, ff, py].filter(Boolean);
-    for (const p of procesos) { try { os.setPriority(p.pid, 10); } catch (e) {} p.on('error', () => {}); }
+    for (const p of procesos) { try { os.setPriority(p.pid, os.constants.priority.PRIORITY_LOW); } catch (e) {} p.on('error', () => {}); }   // prioridad mínima: OBS siempre primero
     for (const s of [ff.stdin, py.stdin]) s.on('error', () => {});
     if (mem) {
       // la precarga se descartó a medias (reordenaste la cola): se corta y se vuelve a intentar después

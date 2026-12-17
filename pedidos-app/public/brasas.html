@@ -9,13 +9,19 @@
                ?velocidad=1  rapidez con que suben las partículas (0.5 = la mitad)
                ?ciclo=24     segundos que tarda en dar la vuelta completa a los colores
                ?color=brasa  vuelve a los colores rojo/dorado de antes
-               ?reflectores=0  sin reflectores -->
+               ?reflectores=0  sin reflectores
+               ?fps=30       cuadros por segundo (menos = menos procesador; 24 se ve bien)
+               ?calidad=0.5  resolución interna (0.5 = dibuja a 540x960 y OBS la estira: 4 veces menos trabajo) -->
 <style>html,body{margin:0;background:transparent;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
-</head><body><canvas id="c" width="1080" height="1920"></canvas>
+</head><body><canvas id="c"></canvas>
 <script>
 const P = new URLSearchParams(location.search);
 const RETRASO = (+P.get('retraso') || 150) / 1000, FUERZA = +P.get('fuerza') || 1, ALTO = +P.get('alto') || 1;
-const cv = document.getElementById('c'), g = cv.getContext('2d'), W = 1080, H = 1920;
+const FPS = Math.max(10, Math.min(60, +P.get('fps') || 30)), CAL = Math.max(.25, Math.min(1, +P.get('calidad') || .5));
+const cv = document.getElementById('c'), W = 1080, H = 1920;
+cv.width = Math.round(W * CAL); cv.height = Math.round(H * CAL);
+const g = cv.getContext('2d', { alpha: true, desynchronized: true });
+g.setTransform(CAL, 0, 0, CAL, 0, 0);          // se dibuja en coordenadas 1080x1920 aunque el lienzo sea más chico
 const CICLO = +P.get('ciclo') || 24, VEL = +P.get('velocidad') || 1, BRASA = P.get('color') === 'brasa', REFLECTORES = P.get('reflectores') !== '0';
 // color de fiesta: el tono da la vuelta completa cada CICLO segundos; dos colores separados 50° para que no sea plano
 let HUE = 0;
@@ -120,19 +126,26 @@ function reflector(x, y, lado, k, nivel) {
   g.save(); g.globalAlpha = nivel; g.translate(x, y); g.rotate(ang + Math.PI / 2);
   g.fillStyle = '#15151b'; g.strokeStyle = '#3a3a46'; g.lineWidth = 4;
   g.beginPath(); g.roundRect(-34, -10, 68, 58, 10); g.fill(); g.stroke();
-  g.shadowColor = col(lado > 0 ? 0 : 1, 1, 60); g.shadowBlur = 10 + 50 * k;
+  if (k > .05) {                                  // halo de la lente (sin shadowBlur, que es caro)
+    const hl = g.createRadialGradient(0, -10, 4, 0, -10, 60);
+    hl.addColorStop(0, col(lado > 0 ? 0 : 1, .6 * k, 70)); hl.addColorStop(1, col(0, 0));
+    g.fillStyle = hl; g.fillRect(-60, -70, 120, 120);
+  }
   g.fillStyle = k > .05 ? col(lado > 0 ? 0 : 1, .35 + .65 * k, 55 + 30 * k) : '#2a2a33';
   g.beginPath(); g.ellipse(0, -10, 28, 10, 0, 0, 7); g.fill();
   g.restore();
 }
 
 // aparece y se apaga suave (2 s) cuando empieza/termina o se pausa la música
-let ultimo = performance.now();
-function cuadro() {
-  const n = performance.now(), dt = (n - ultimo) / 1000; ultimo = n;
-  activo = Math.max(0, Math.min(1, activo + (corriendo ? dt : -dt) / 2));
-  dibujar(ahora(), activo);
+let ultimo = performance.now(), vacio = false;
+function cuadro(n) {
   requestAnimationFrame(cuadro);
+  if (n - ultimo < 1000 / FPS - 2) return;        // límite de cuadros por segundo
+  const dt = Math.min(.5, (n - ultimo) / 1000); ultimo = n;
+  activo = Math.max(0, Math.min(1, activo + (corriendo ? dt : -dt) / 2));
+  if (activo < .01) { if (!vacio) { g.clearRect(0, 0, W, H); vacio = true; } return; }   // sin música: no dibuja nada
+  vacio = false;
+  dibujar(ahora(), activo);
 }
 window.__prueba = { recibir, dibujar, set R(v) { R = v && preparar(v); }, get R() { return R; } };   // para pruebas automáticas
 if (!P.has('sinconexion')) { conectar(); requestAnimationFrame(cuadro); }

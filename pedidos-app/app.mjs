@@ -157,6 +157,9 @@ const ritmo = new Ritmo(cfg, AQUI, aviso);
 ritmo.onCambio = () => difundir();
 ritmo.enMemoria = id => rep.enMemoria(id);      // reusa la canción precargada en vez de bajarla otra vez
 setInterval(() => ritmo.revisar([cola.actual, ...cola.items]), 2000);
+// afinación y ritmo se turnan: nunca analizan dos canciones a la vez
+afin.esperar = () => ritmo.ocupado;
+ritmo.esperar = () => afin.ocupado;
 
 // Precarga: la primera de la cola se baja a memoria mientras suena la actual (o mientras esperas para darle ▶)
 setInterval(() => { if (cfg.precargar !== false) { const p = cola.primera(); rep.precargar(p && p.estado === 'lista' ? p : null); } }, 1000);

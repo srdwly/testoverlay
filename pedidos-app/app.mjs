@@ -159,7 +159,16 @@ setInterval(() => afin.revisar([cola.actual, ...cola.items]), 2000);
 const ritmo = new Ritmo(cfg, AQUI, aviso);
 ritmo.onCambio = () => difundir();
 ritmo.enMemoria = id => rep.enMemoria(id);      // reusa la canción precargada en vez de bajarla otra vez
-setInterval(() => ritmo.revisar([cola.actual, ...cola.items]), 2000);
+// estado del ritmo de cada versión de la cola (para el panel: 🔥 listo / ⏳ analizando)
+function ritmosCola() {
+  const r = {};
+  for (const it of [cola.actual, ...cola.items].filter(Boolean)) for (const v of [it.video, ...cola.alternativas(it)]) if (v && v.id) r[v.id] = ritmo.estadoDe(v.id);
+  return r;
+}
+setInterval(() => {
+  const todos = [cola.actual, ...cola.items].filter(Boolean);
+  ritmo.revisar([...todos.map(it => it.video), ...todos.flatMap(it => cola.alternativas(it))]);
+}, 2000);
 // afinación y ritmo se turnan: nunca analizan dos canciones a la vez
 afin.esperar = () => ritmo.ocupado;
 ritmo.esperar = () => afin.ocupado;
@@ -308,7 +317,7 @@ function estado() {
   return {
     actual: a ? { ...a, pos: a.manual ? (Date.now() - a.desde) / 1000 : rep.posicion, cents: a.cents || 0, ritmo: a.video ? ritmo.estadoDe(a.video.id) : null } : null,
     tonos: Object.fromEntries(cola.items.map(x => [x.id, tonoDe(x)]).filter(x => x[1])),
-    items: cola.items, pausado: rep.pausado, enMarcha, vol: rep.vol, auto: !!cfg.reproduccionAuto, mostrarSonando: cfg.mostrarSonando !== false,
+    items: cola.items, ritmos: ritmosCola(), pausado: rep.pausado, enMarcha, vol: rep.vol, auto: !!cfg.reproduccionAuto, mostrarSonando: cfg.mostrarSonando !== false,
     detector: detector.modo, hayClave: !!cfg.claveAnthropic, tikfinity: tfConectado,
     avisos: avisos.slice(-15), chat: chat.slice(-30),
     ia: { ...detector.usoTokens, costo: detector.costo },

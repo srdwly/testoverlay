@@ -85,15 +85,19 @@ export class Cola extends EventEmitter {
     it.error = '';
     // Pista propia (D:\Discos mp3: "sin guitarra" y después "corto") para los estilos de "estilosLocales"
     const vers = (this.locales && this.locales.versiones(it.repertorio)) || [];
-    it.versiones = vers.map(v => ({ id: v.id, tipo: v.tipo, titulo: v.titulo }));
+    it.versiones = vers.map(v => ({ id: v.id, tipo: v.tipo, titulo: v.titulo, ruta: v.ruta, duracion: v.duracion }));
     if (vers.length && !it.forzarYT) {
       it.video = vers.find(v => v.id === it.elegida) || vers[0];
       const otro = this.items.find(x => x !== it && x.video?.id === it.video.id);
       if (otro) { this.items.splice(this.items.indexOf(it), 1); this.sumarse(otro, { nombre: it.nombre }, it.uid, it.sombrero); return; }
-      it.estado = 'lista'; return this.cambio();
+      it.estado = 'lista'; this.cambio();
+      return this.buscarAlterna(it);    // también la de YouTube, para tener su ritmo listo si la eliges
     }
     const sinPista = it.repertorio && this.locales && this.locales.activo(it.repertorio.style);   // sin pista propia → YouTube
     if (this.modoDe(it.repertorio) === 'lista' && !it.forzarYT && !sinPista) { it.estado = 'manual'; it.video = null; return this.cambio(); }   // la tocas tú aparte
+    if (it.forzarYT && it.altYT) {     // ya la habíamos buscado en segundo plano
+      it.estado = 'lista'; it.video = it.altYT; return this.cambio();
+    }
     it.estado = 'buscando';
     const pedida = it.busqueda;
     try {
@@ -107,6 +111,22 @@ export class Cola extends EventEmitter {
       it.estado = 'error'; it.error = e.message || String(e); this.borrarLuego(it);
     }
     this.cambio();
+  }
+
+  // Pedido que suena con tu pista: busca también su versión de YouTube (sin cambiar lo elegido)
+  async buscarAlterna(it) {
+    if (it.altYT || it.buscandoAlt || !it.repertorio) return;
+    it.buscandoAlt = true;
+    try { it.altYT = await this.buscar(`${it.repertorio.band.split(' / ')[0]} ${it.repertorio.title}`); } catch (e) {}
+    it.buscandoAlt = false;
+  }
+
+  // Todas las versiones de un pedido que se pueden elegir: la elegida, tus pistas y la de YouTube
+  alternativas(it) {
+    const l = [];
+    for (const v of it.versiones || []) l.push(v);
+    if (it.altYT) l.push(it.altYT);
+    return l.filter(v => v && v.id && v.id !== it.video?.id);
   }
 
   buscarDuplicado(f) { return this.items.find(f) || null; }

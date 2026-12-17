@@ -6,4 +6,6 @@ repertorio-cache.html
 ajustes-tono.json
 afinaciones.json
 ritmos.json
+ritmos-anterior.json
+ritmos/
 __pycache__/

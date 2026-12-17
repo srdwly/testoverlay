@@ -221,11 +221,13 @@ function pintar() {
 }
 let centsAct = 0, tonoLocalT = 0;
 // Pistas propias (💿 sin guitarra / corto): botones para cambiar de versión o ir a YouTube, y 🎸 para tocarla tú
+function ritmoTxt(id) { const e = S.ritmos && S.ritmos[id]; return e === 'listo' ? ' 🔥' : e === 'analizando' ? ' ⏳' : ''; }
 function versionesTxt(it) {
   if (!it.repertorio || it.estado === 'manual') return '';
   const b = [], actual = it.video && it.video.id;
-  for (const v of it.versiones || []) if (v.id !== actual) b.push(`<button class="chico" title="${esc(v.titulo)}" onclick="enviar({a:'version',id:${it.id},v:'${esc(v.id).replace(/'/g, "\\'")}'})">💿 ${esc(v.tipo)}</button>`);
-  if ((it.versiones || []).length && it.video && it.video.ruta) b.push(`<button class="chico" title="Usar la de YouTube" onclick="enviar({a:'version',id:${it.id},v:'yt'})">🔎 YT</button>`);
+  if (actual && ritmoTxt(actual)) b.push(`<span title="Ritmo (brasas) de la versión elegida: 🔥 listo, ⏳ analizando">ritmo${ritmoTxt(actual)}</span>`);
+  for (const v of it.versiones || []) if (v.id !== actual) b.push(`<button class="chico" title="${esc(v.titulo)}" onclick="enviar({a:'version',id:${it.id},v:'${esc(v.id).replace(/'/g, "\\'")}'})">💿 ${esc(v.tipo)}${ritmoTxt(v.id)}</button>`);
+  if ((it.versiones || []).length && it.video && it.video.ruta) b.push(`<button class="chico" title="Usar la de YouTube" onclick="enviar({a:'version',id:${it.id},v:'yt'})">🔎 YT${it.altYT ? ritmoTxt(it.altYT.id) : ''}</button>`);
   b.push(`<button class="chico" title="La toco yo: pasa a Sonando sin audio de la app" onclick="enviar({a:'yo',id:${it.id}})">🎸 yo</button>`);
   return '<div style="margin-top:3px">' + b.join(' ') + '</div>';
 }

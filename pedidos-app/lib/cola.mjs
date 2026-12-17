@@ -66,6 +66,19 @@ export class Cola extends EventEmitter {
     } else this.items.push(it);
   }
 
+  // Tras revisar la carpeta de pistas: los pedidos en espera cuyas versiones propias cambiaron se vuelven a resolver
+  revisarLocales() {
+    if (!this.locales) return;
+    for (const it of [...this.items]) {
+      if (!it.repertorio || it.estado === 'buscando') continue;
+      const nuevas = this.locales.versiones(it.repertorio).map(v => v.id).join('|');
+      const antes = (it.versiones || []).map(v => v.id).join('|');
+      if (nuevas === antes) continue;
+      if (!nuevas && !(it.video && it.video.ruta)) { it.versiones = []; this.cambio(); continue; }   // no usaba pista propia: se queda como estaba
+      this.resolver(it);
+    }
+  }
+
   modoDe(ref) { return ref ? ((this.cfg.repertorioModo || {})[ref.style] || 'lista') : 'youtube'; }
 
   async resolver(it) {

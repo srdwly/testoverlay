@@ -19,11 +19,11 @@ export class Locales {
   }
   activo(style) { return !!this.carpeta && this.estilos.includes(style) && this.archivos.length > 0; }
 
-  escanear() {
-    if (!this.carpeta) return;
+  escanear(aMano) {
+    if (!this.carpeta) { if (aMano) this.aviso('💿 No hay carpeta de pistas ("carpetaLocal" en config.json)'); return; }
     let nombres = [];
     try { nombres = fs.readdirSync(this.carpeta, { withFileTypes: true }).filter(d => d.isFile() && AUDIO.test(d.name)).map(d => d.name); }
-    catch (e) { if (!this.avisado) { this.avisado = true; this.aviso(`💿 No pude leer la carpeta de pistas "${this.carpeta}" (cámbiala en "carpetaLocal" de config.json)`); } return; }
+    catch (e) { if (aMano || !this.avisado) { this.avisado = true; this.aviso(`💿 No pude leer la carpeta de pistas "${this.carpeta}" (cámbiala en "carpetaLocal" de config.json)`); } return; }
     const antes = this.archivos.length;
     this.archivos = nombres.map(n => {
       const base = n.replace(AUDIO, '');
@@ -34,7 +34,8 @@ export class Locales {
       return { nombre: n, ruta: path.join(this.carpeta, n), tipo: t.tipo, prio: t.prio, copia, w: words(resto).filter(x => !STOP.has(x)) };
     }).filter(Boolean);
     for (const a of this.archivos) this.duracion(a);
-    if (!antes && this.archivos.length) this.aviso(`💿 Pistas propias: ${this.archivos.length} (sin guitarra / corto) en ${this.carpeta}`);
+    if (aMano || (!antes && this.archivos.length)) this.aviso(`💿 Pistas propias: ${this.archivos.length} (sin guitarra / corto) en ${this.carpeta}`);
+    if (this.alCambiar) this.alCambiar();
   }
 
   duracion(a) {

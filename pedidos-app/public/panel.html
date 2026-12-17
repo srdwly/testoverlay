@@ -88,6 +88,7 @@
       <div class="fila" style="margin-bottom:8px">
         <input type="text" id="nuevo" placeholder="Agregar a mano: artista - canción" style="flex:1">
         <button id="agregar">Agregar</button>
+        <button id="buscarLocales" class="chico" title="Vuelve a revisar las pistas propias (sin guitarra / corto) de la carpeta">💿 Buscar ahora</button>
         <button id="vaciar" class="chico">Vaciar cola</button>
       </div>
       <table id="cola"></table>
@@ -275,6 +276,7 @@ $('verSonando').onchange = e => enviar({ a: 'sonando', v: e.target.checked });
 $('usaIA').onchange = e => enviar({ a: 'detector', v: e.target.checked ? 'ia' : 'reglas' });
 $('agregar').onclick = () => { const q = $('nuevo').value.trim(); if (q) { enviar({ a: 'agregar', q }); $('nuevo').value = ''; } };
 $('nuevo').onkeydown = e => { if (e.key === 'Enter') $('agregar').click(); };
+$('buscarLocales').onclick = () => enviar({ a: 'buscarLocales' });
 $('vaciar').onclick = () => { if (confirm('¿Vaciar toda la cola?')) enviar({ a: 'vaciar' }); };
 conectar();
 </script>

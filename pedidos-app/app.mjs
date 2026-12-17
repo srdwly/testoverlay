@@ -53,6 +53,7 @@ const emisor = new SalidaWeb();   // el audio va por el WebSocket a la pestaña 
 const rep = new Reproductor(cfg, emisor);
 const cola = new Cola(cfg, q => buscar(cfg, q));
 cola.locales = new Locales(cfg, t => aviso(t));
+cola.locales.alCambiar = () => cola.revisarLocales();
 try { cola.cargar(JSON.parse(fs.readFileSync(ARCH_ESTADO, 'utf8'))); } catch (e) {}
 const chat = [];   // últimos mensajes para el panel
 
@@ -205,6 +206,7 @@ function accion(a) {
     case 'detector': cfg.detector = a.v === 'ia' ? 'ia' : 'reglas'; break;
     case 'vaciar': cola.vaciar(); break;
     case 'tocada': cola.tocada(+a.id); break;
+    case 'buscarLocales': cola.locales.escanear(true); break;   // botón "Buscar ahora" (pistas propias)
   }
   difundir();
 }

@@ -269,7 +269,11 @@ function conectarTikFinity() {
       difundir();
     } else if (msg.event === 'gift') {
       const nombreRegalo = String(d.originalName || d.giftName || d.name || '').toLowerCase();
-      if (!SOMBRERO.includes(nombreRegalo)) return;
+      if (!SOMBRERO.includes(nombreRegalo)) {
+        // parecido pero con otro nombre (para corregir la lista "sombrero" de config.json)
+        if (/hat|mustache|sombrero|bigote/.test(nombreRegalo)) registrar({ tipo: 'regalo-parecido', usuario: uid, regalo: nombreRegalo, giftId: d.giftId });
+        return;
+      }
       // esperar el fin del combo; un regalo que no hace combo (giftType distinto de 1) cuenta al toque aunque no traiga repeatEnd
       if (d.repeatEnd === false && (d.giftType == null || d.giftType === 1)) return;
       registrar({ tipo: 'sombrero', usuario: uid, nombre, regalo: nombreRegalo, combo: d.repeatCount || 1 });

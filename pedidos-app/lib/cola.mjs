@@ -49,13 +49,17 @@ export class Cola extends EventEmitter {
       const ya = this.buscarDuplicado(x => x.repertorio && x.repertorio.style === ref.style && x.repertorio.num === ref.num && x.repertorio.band === ref.band);
       if (ya) return this.sumarse(ya, m, uid);
     }
-    let it = this.items.find(x => x.uid === uid && uid);
-    if (it && (this.cfg.unPedidoPorPersona !== false)) {
-      if (norm(it.busqueda) === norm(busqueda)) {        // repitió el mismo pedido
-        it.t = Date.now();
-        if (this.usarCredito(uid)) { it.sombrero = true; this.ponerEnLugar(it); this.cambio(); }
-        return it;
-      }
+    const suyos = uid ? this.items.filter(x => x.uid === uid) : [];
+    let it = suyos.find(x => norm(x.busqueda) === norm(busqueda));
+    if (it) {                                            // repitió el mismo pedido
+      it.t = Date.now();
+      if (this.usarCredito(uid)) { it.sombrero = true; this.ponerEnLugar(it); this.cambio(); }
+      return it;
+    }
+    // Un pedido nuevo de la misma persona entra APARTE: nunca reemplaza el anterior (si fue un falso positivo,
+    // lo borras tú con ✕). "reemplazarPedido": true en config.json vuelve a lo de antes (uno por persona).
+    it = this.cfg.reemplazarPedido === true ? suyos[suyos.length - 1] : null;
+    if (it) {
       it.busqueda = busqueda; it.original = m.texto; it.fuente = fuente; it.video = null; it.error = ''; it.t = Date.now(); it.repertorio = ref;
       this.aviso(`${m.nombre} cambió su pedido: ${busqueda}`);
       if (this.usarCredito(uid)) { it.sombrero = true; this.ponerEnLugar(it); }
@@ -176,9 +180,13 @@ export class Cola extends EventEmitter {
   // - Si pidió hace poco (sombreroPedidoPrevioSeg, 90 s), ese pedido sube al tope.
   // - Si no, el Sombrero queda guardado para el pedido que escriba después.
   //   Si en sombreroEsperaSeg (120 s) no escribe nada nuevo, sube el pedido que ya tenía en la cola.
+  ultimoDe(uid) {   // el pedido más reciente de esa persona (propio, o al que se sumó)
+    const l = this.items.filter(x => x.uid === uid); if (l.length) return l.reduce((a, b) => (b.t > a.t ? b : a));
+    return this.items.find(x => x.tambienU?.includes(uid)) || null;
+  }
   sombrero(uid, nombre) {
     uid = norm(uid);
-    const it = this.items.find(x => x.uid === uid) || this.items.find(x => x.tambienU?.includes(uid));
+    const it = this.ultimoDe(uid);
     if (it && it.sombrero) return;
     if (it && Date.now() - it.t <= (this.cfg.sombreroPedidoPrevioSeg ?? 90) * 1000) {
       it.sombrero = true; this.ponerEnLugar(it);
@@ -191,7 +199,7 @@ export class Cola extends EventEmitter {
     this.aviso(`🎩 ${nombre} mandó Sombrero: su próximo pedido entra al tope`);
     setTimeout(() => {
       if (this.credito[uid] !== t) return;                 // ya lo usó
-      const viejo = this.items.find(x => x.uid === uid) || this.items.find(x => x.tambienU?.includes(uid));
+      const viejo = this.ultimoDe(uid);
       if (viejo && !viejo.sombrero) { delete this.credito[uid]; delete this.creditoNombre[uid]; this.registro({ tipo: 'sombrero-usado', usuario: uid, nombre, sinEscribir: true }); viejo.sombrero = true; this.ponerEnLugar(viejo); this.aviso(`🎩 ${nombre} no escribió otro pedido: sube el que ya tenía`); this.cambio(); }
     }, (this.cfg.sombreroEsperaSeg ?? 120) * 1000);
     this.cambio();

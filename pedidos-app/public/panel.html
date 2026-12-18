@@ -203,7 +203,7 @@ function pintar() {
   $('nCola').textContent = S.items.length ? `(${S.items.length})` : '';
   const sp = S.sombrerosPendientes || [];
   $('sombrerosP').style.display = sp.length ? '' : 'none';
-  $('sombrerosP').textContent = sp.length ? '🎩 Sombrero esperando pedido: ' + sp.map(x => `${x.nombre} (${x.min} min)`).join(' · ') : '';
+  $('sombrerosP').textContent = sp.length ? '🎩 Sombrero esperando pedido: ' + sp.map(x => `${x.nombre}${x.n > 1 ? ' ×' + x.n : ''} (${x.min} min)`).join(' · ') : '';
   if (arrastrando == null) $('cola').innerHTML = S.items.length ? S.items.map((it, i) => `<tr class="${it.sombrero ? 'sombrero' : ''}" draggable="true" data-id="${it.id}" data-i="${i}">
     <td class="n" title="Arrastra para cambiar el orden">⠿ ${i + 1}</td>
     <td>${it.sombrero ? '🎩 ' : ''}<b>${esc(it.nombre)}</b> <span class="orig">“${esc(it.original)}”</span><br>

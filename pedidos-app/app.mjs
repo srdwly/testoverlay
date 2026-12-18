@@ -297,7 +297,7 @@ function conectarTikFinity() {
       // esperar el fin del combo; un regalo que no hace combo (giftType distinto de 1) cuenta al toque aunque no traiga repeatEnd
       if (d.repeatEnd === false && (d.giftType == null || d.giftType === 1)) return;
       registrar({ tipo: 'sombrero', usuario: uid, nombre, regalo: nombreRegalo, combo: d.repeatCount || 1 });
-      cola.sombrero(uid, nombre);
+      cola.sombrero(uid, nombre, d.repeatCount || 1);    // un combo de 3 Sombreros = 3 temas con prioridad
     }
   });
   ws.on('close', () => { if (tf !== ws) return; if (tfConectado) aviso('Se perdió la conexión con TikFinity, reintento…'); tfConectado = false; difundir(); tfTimer = setTimeout(conectarTikFinity, 5000); });

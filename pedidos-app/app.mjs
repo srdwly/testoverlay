@@ -57,6 +57,25 @@ cola.locales.alCambiar = () => cola.revisarLocales();
 try { cola.cargar(JSON.parse(fs.readFileSync(ARCH_ESTADO, 'utf8'))); } catch (e) {}
 const chat = [];   // últimos mensajes para el panel
 
+// Regalos del live: UN solo archivo (registros/regalos-live.jsonl) que se escribe directo al disco (nada queda
+// en memoria) y se reemplaza cuando empieza otro live (más de 60 min sin regalos). Un combo = una línea al terminar
+// (más una al empezar, para ver si TikFinity nunca marca el final).
+const ARCH_REGALOS = path.join(AQUI, 'registros', 'regalos-live.jsonl');
+const combosAbiertos = new Set();
+function registrarRegalo(d, uid, nombre, regalo) {
+  if (!cfg.registro) return;
+  const clave = uid + '|' + (d.giftId || regalo);
+  const enCombo = d.repeatEnd === false && (d.giftType == null || d.giftType === 1);
+  if (enCombo) { if (combosAbiertos.has(clave)) return; combosAbiertos.add(clave); if (combosAbiertos.size > 500) combosAbiertos.clear(); }
+  else combosAbiertos.delete(clave);
+  try {
+    fs.mkdirSync(path.dirname(ARCH_REGALOS), { recursive: true });
+    let viejo = true; try { viejo = Date.now() - fs.statSync(ARCH_REGALOS).mtimeMs > (cfg.minutosNuevoLive || 60) * 60000; } catch (e) {}
+    const linea = JSON.stringify({ t: new Date().toISOString(), usuario: uid, nombre, regalo, giftId: d.giftId, monedas: d.diamondCount, combo: d.repeatCount || 1, giftType: d.giftType, fin: !enCombo }) + '\n';
+    if (viejo) fs.writeFileSync(ARCH_REGALOS, linea); else fs.appendFileSync(ARCH_REGALOS, linea);
+  } catch (e) {}
+}
+
 function registrar(obj) {
   if (!cfg.registro) return;
   try {
@@ -89,6 +108,7 @@ const detector = new Detector(cfg, pedido, aviso);
 if (cfg.detector === 'ia' && !cfg.claveAnthropic) aviso('Sin clave de Anthropic en config.json: detecto pedidos con reglas (pon…, toca…, !cancion …)');
 
 cola.on('aviso', aviso);
+cola.on('registro', registrar);
 let guardarT = null;
 cola.on('cambio', () => {
   difundir();
@@ -267,9 +287,17 @@ function conectarTikFinity() {
       }
       difundir();
     } else if (msg.event === 'gift') {
-      if (d.repeatEnd === false) return;                    // esperar fin del combo
       const nombreRegalo = String(d.originalName || d.giftName || d.name || '').toLowerCase();
-      if (SOMBRERO.includes(nombreRegalo)) cola.sombrero(uid, nombre);
+      registrarRegalo(d, uid, nombre, nombreRegalo);
+      if (!SOMBRERO.includes(nombreRegalo)) {
+        // parecido pero con otro nombre (para corregir la lista "sombrero" de config.json)
+        if (/hat|mustache|sombrero|bigote/.test(nombreRegalo)) registrar({ tipo: 'regalo-parecido', usuario: uid, regalo: nombreRegalo, giftId: d.giftId });
+        return;
+      }
+      // esperar el fin del combo; un regalo que no hace combo (giftType distinto de 1) cuenta al toque aunque no traiga repeatEnd
+      if (d.repeatEnd === false && (d.giftType == null || d.giftType === 1)) return;
+      registrar({ tipo: 'sombrero', usuario: uid, nombre, regalo: nombreRegalo, combo: d.repeatCount || 1 });
+      cola.sombrero(uid, nombre);
     }
   });
   ws.on('close', () => { if (tf !== ws) return; if (tfConectado) aviso('Se perdió la conexión con TikFinity, reintento…'); tfConectado = false; difundir(); tfTimer = setTimeout(conectarTikFinity, 5000); });
@@ -321,7 +349,7 @@ function estado() {
     detector: detector.modo, hayClave: !!cfg.claveAnthropic, tikfinity: tfConectado,
     avisos: avisos.slice(-15), chat: chat.slice(-30),
     ia: { ...detector.usoTokens, costo: detector.costo },
-    creditos: Object.keys(cola.credito).length,
+    creditos: Object.keys(cola.credito).length, sombrerosPendientes: cola.pendientes(),
     oyentes: emisor.oyentes, frecuencia: cfg.frecuencia,
   };
 }

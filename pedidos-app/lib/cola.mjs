@@ -13,16 +13,29 @@ export class Cola extends EventEmitter {
     this.actual = null;       // el que suena
     this.historial = [];      // { videoId, titulo, nombre, t }
     this.credito = {};        // uid → hora del Sombrero sin pedido todavía
+    this.creditoNombre = {};  // uid → nombre (para mostrarlo en el panel)
   }
+  registro(o) { this.emit('registro', o); }
 
   cargar(e) {
     if (!e) return;
     this.items = (e.items || []).filter(x => x.estado === 'lista' || x.estado === 'manual').map(x => ({ tambien: [], ...x }));
     this.historial = e.historial || [];
     this.credito = e.credito || {};
+    this.creditoNombre = e.creditoNombre || {};
     sigId = Math.max(sigId, ...this.items.map(x => x.id + 1), 1);
   }
-  guardable() { return { items: this.items, historial: this.historial.slice(-200), credito: this.credito }; }
+  guardable() { return { items: this.items, historial: this.historial.slice(-200), credito: this.credito, creditoNombre: this.creditoNombre }; }
+
+  // Sombreros guardados que todavía no se usaron (para el panel)
+  pendientes() {
+    const lim = (this.cfg.sombreroMinutos || 15) * 60000, ahora = Date.now(), l = [];
+    for (const [uid, t] of Object.entries(this.credito)) {
+      if (ahora - t >= lim) { this.registro({ tipo: 'sombrero-vencido', usuario: uid, nombre: this.creditoNombre[uid] || uid }); delete this.credito[uid]; delete this.creditoNombre[uid]; continue; }
+      l.push({ uid, nombre: this.creditoNombre[uid] || uid, min: Math.ceil((lim - (ahora - t)) / 60000) });
+    }
+    return l;
+  }
 
   cambio() { this.emit('cambio'); }
   aviso(t) { this.emit('aviso', t); }
@@ -151,8 +164,12 @@ export class Cola extends EventEmitter {
 
   usarCredito(uid) {
     const c = this.credito[uid];
-    delete this.credito[uid];
-    return !!(c && Date.now() - c < (this.cfg.sombreroMinutos || 15) * 60000);
+    if (!c) return false;
+    const nombre = this.creditoNombre[uid] || uid;
+    delete this.credito[uid]; delete this.creditoNombre[uid];
+    const ok = Date.now() - c < (this.cfg.sombreroMinutos || 15) * 60000;
+    this.registro({ tipo: ok ? 'sombrero-usado' : 'sombrero-vencido', usuario: uid, nombre, minutos: Math.round((Date.now() - c) / 6000) / 10 });
+    return ok;
   }
 
   // Lo normal es mandar el Sombrero y DESPUÉS escribir el pedido.
@@ -165,15 +182,17 @@ export class Cola extends EventEmitter {
     if (it && it.sombrero) return;
     if (it && Date.now() - it.t <= (this.cfg.sombreroPedidoPrevioSeg ?? 90) * 1000) {
       it.sombrero = true; this.ponerEnLugar(it);
+      this.registro({ tipo: 'sombrero-usado', usuario: uid, nombre, previo: true });
       this.aviso(`🎩 ${nombre} mandó Sombrero: su pedido sube al tope`);
       return this.cambio();
     }
     const t = this.credito[uid] = Date.now();
+    this.creditoNombre[uid] = nombre;
     this.aviso(`🎩 ${nombre} mandó Sombrero: su próximo pedido entra al tope`);
     setTimeout(() => {
       if (this.credito[uid] !== t) return;                 // ya lo usó
       const viejo = this.items.find(x => x.uid === uid) || this.items.find(x => x.tambienU?.includes(uid));
-      if (viejo && !viejo.sombrero) { delete this.credito[uid]; viejo.sombrero = true; this.ponerEnLugar(viejo); this.aviso(`🎩 ${nombre} no escribió otro pedido: sube el que ya tenía`); this.cambio(); }
+      if (viejo && !viejo.sombrero) { delete this.credito[uid]; delete this.creditoNombre[uid]; this.registro({ tipo: 'sombrero-usado', usuario: uid, nombre, sinEscribir: true }); viejo.sombrero = true; this.ponerEnLugar(viejo); this.aviso(`🎩 ${nombre} no escribió otro pedido: sube el que ya tenía`); this.cambio(); }
     }, (this.cfg.sombreroEsperaSeg ?? 120) * 1000);
     this.cambio();
   }

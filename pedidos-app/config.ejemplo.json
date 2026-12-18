@@ -29,7 +29,7 @@
   "ritmo": true,
   "ritmoMinutos": 12,
   "colaMaxima": 30,
-  "unPedidoPorPersona": true,
+  "reemplazarPedido": false,
 
   "ytdlp": "yt-dlp",
   "ffmpeg": "ffmpeg",

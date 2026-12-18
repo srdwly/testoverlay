@@ -76,7 +76,7 @@ La música suena en la pestaña del panel (`http://localhost:8787/`) en Chrome, 
 ### Reglas de la cola
 - Si alguien pide otra canción, entra como pedido aparte: nunca reemplaza el que ya tenía (así un falso positivo no borra el pedido real; bórralo tú con ✕). Si repite el mismo pedido, no se duplica. `"reemplazarPedido": true` en config.json vuelve a lo de antes (uno por persona).
 - **Sombrero 🎩** (los pedidos con Sombrero van al tope, detrás de otros Sombreros, en orden de llegada):
-  - Lo normal es mandar el Sombrero y después escribir: el pedido que escriba en los siguientes 15 minutos entra al tope.
+  - **Un Sombrero = un tema con prioridad.** Lo normal es mandar el Sombrero y después escribir: el tema que escriba en los siguientes 15 minutos entra al tope. Si manda 3 Sombreros, sus próximos 3 temas entran al tope (si ya tenía uno pedido hace menos de 90 s, ese sube con el primero). Si en 2 minutos no escribe nada, cada Sombrero que le quede sube uno de los temas que ya tenía.
   - Arriba de la cola, en amarillo, se ve quién mandó Sombrero y todavía no escribió su pedido (y cuántos minutos le quedan). Cada Sombrero queda anotado en `registros/` (cuándo llegó, y si se usó o venció). Todos los regalos del live van a `registros/regalos-live.jsonl` (quién, qué regalo, monedas): es un solo archivo que se reemplaza en cada live nuevo (tras 60 min sin regalos), así que no crece.
   - Si pidió hace menos de 90 segundos y luego manda el Sombrero, ese pedido sube.
   - Si su pedido es más viejo, se espera 2 minutos a que escriba o repita el pedido. Si no escribe nada, sube el que ya tenía.

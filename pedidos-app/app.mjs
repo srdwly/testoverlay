@@ -89,6 +89,7 @@ const detector = new Detector(cfg, pedido, aviso);
 if (cfg.detector === 'ia' && !cfg.claveAnthropic) aviso('Sin clave de Anthropic en config.json: detecto pedidos con reglas (pon…, toca…, !cancion …)');
 
 cola.on('aviso', aviso);
+cola.on('registro', registrar);
 let guardarT = null;
 cola.on('cambio', () => {
   difundir();
@@ -267,9 +268,12 @@ function conectarTikFinity() {
       }
       difundir();
     } else if (msg.event === 'gift') {
-      if (d.repeatEnd === false) return;                    // esperar fin del combo
       const nombreRegalo = String(d.originalName || d.giftName || d.name || '').toLowerCase();
-      if (SOMBRERO.includes(nombreRegalo)) cola.sombrero(uid, nombre);
+      if (!SOMBRERO.includes(nombreRegalo)) return;
+      // esperar el fin del combo; un regalo que no hace combo (giftType distinto de 1) cuenta al toque aunque no traiga repeatEnd
+      if (d.repeatEnd === false && (d.giftType == null || d.giftType === 1)) return;
+      registrar({ tipo: 'sombrero', usuario: uid, nombre, regalo: nombreRegalo, combo: d.repeatCount || 1 });
+      cola.sombrero(uid, nombre);
     }
   });
   ws.on('close', () => { if (tf !== ws) return; if (tfConectado) aviso('Se perdió la conexión con TikFinity, reintento…'); tfConectado = false; difundir(); tfTimer = setTimeout(conectarTikFinity, 5000); });
@@ -321,7 +325,7 @@ function estado() {
     detector: detector.modo, hayClave: !!cfg.claveAnthropic, tikfinity: tfConectado,
     avisos: avisos.slice(-15), chat: chat.slice(-30),
     ia: { ...detector.usoTokens, costo: detector.costo },
-    creditos: Object.keys(cola.credito).length,
+    creditos: Object.keys(cola.credito).length, sombrerosPendientes: cola.pendientes(),
     oyentes: emisor.oyentes, frecuencia: cfg.frecuencia,
   };
 }

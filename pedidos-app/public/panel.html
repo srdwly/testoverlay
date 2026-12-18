@@ -85,6 +85,7 @@
     </section>
     <section style="margin-top:14px">
       <h2>Cola <span id="nCola" style="color:#aaa"></span></h2>
+      <div id="sombrerosP" style="margin:-4px 0 8px;color:#f5c542;display:none" title="Mandaron Sombrero y todavía no escribieron su pedido: el próximo que escriban entra al tope"></div>
       <div class="fila" style="margin-bottom:8px">
         <input type="text" id="nuevo" placeholder="Agregar a mano: artista - canción" style="flex:1">
         <button id="agregar">Agregar</button>
@@ -200,6 +201,9 @@ function pintar() {
   document.querySelectorAll('.tono button').forEach(b => b.disabled = !a || !!a.manual);
   $('prog').style.width = a && a.video && a.video.duracion ? Math.min(100, a.pos / a.video.duracion * 100) + '%' : '0';
   $('nCola').textContent = S.items.length ? `(${S.items.length})` : '';
+  const sp = S.sombrerosPendientes || [];
+  $('sombrerosP').style.display = sp.length ? '' : 'none';
+  $('sombrerosP').textContent = sp.length ? '🎩 Sombrero esperando pedido: ' + sp.map(x => `${x.nombre} (${x.min} min)`).join(' · ') : '';
   if (arrastrando == null) $('cola').innerHTML = S.items.length ? S.items.map((it, i) => `<tr class="${it.sombrero ? 'sombrero' : ''}" draggable="true" data-id="${it.id}" data-i="${i}">
     <td class="n" title="Arrastra para cambiar el orden">⠿ ${i + 1}</td>
     <td>${it.sombrero ? '🎩 ' : ''}<b>${esc(it.nombre)}</b> <span class="orig">“${esc(it.original)}”</span><br>

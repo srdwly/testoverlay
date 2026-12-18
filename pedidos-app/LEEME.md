@@ -77,6 +77,7 @@ La música suena en la pestaña del panel (`http://localhost:8787/`) en Chrome, 
 - Una canción pendiente por persona; si vuelve a pedir, se cambia su pedido.
 - **Sombrero 🎩** (los pedidos con Sombrero van al tope, detrás de otros Sombreros, en orden de llegada):
   - Lo normal es mandar el Sombrero y después escribir: el pedido que escriba en los siguientes 15 minutos entra al tope (o reemplaza el que ya tenía).
+  - Arriba de la cola, en amarillo, se ve quién mandó Sombrero y todavía no escribió su pedido (y cuántos minutos le quedan). Cada Sombrero queda anotado en `registros/` (cuándo llegó, y si se usó o venció).
   - Si pidió hace menos de 90 segundos y luego manda el Sombrero, ese pedido sube.
   - Si su pedido es más viejo, se espera 2 minutos a que escriba o repita el pedido. Si no escribe nada, sube el que ya tenía.
 - No se repite una canción que sonó en los últimos 60 minutos.

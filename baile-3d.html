@@ -1624,9 +1624,15 @@ function drawNames() {
   for (let i = floats.length - 1; i >= 0; i--) if (tn - floats[i].t0 > floats[i].life) floats.splice(i, 1);
 }
 
+let idleDrawn = false;
 function render(b) {
   choreo(b);
   if (OVL) director(b);
+  // pista vacía (nadie bailando, sin regalos ni chispas): se dibuja UNA vez vacía y luego no se vuelve a dibujar
+  // hasta que alguien entre (antes dibujaba la escena vacía 30 veces por segundo todo el live)
+  const idle = OVL && !GAL && !gifts.length && !sparks.length && !dancers.some(d => d.grp.visible);
+  if (idle && idleDrawn) return;
+  idleDrawn = idle;
   for (const dn of dancers) if (dn.grp.visible) dn.draw(dn.animate(b));
   flushBatch(dancers);
   if (OVL) drawNames();

@@ -1094,9 +1094,10 @@ function toScreen(nx, ny) {
   if (CFG.mirror) nx = 1 - nx;
   return [(W - dw) / 2 + nx * dw, (H - dh) / 2 + ny * dh];
 }
+let dbgDirty = true;
 function drawDebug(hands, fps) {
-  dctx.clearRect(0, 0, W, H);
-  if (!CFG.debug) return;
+  if (!CFG.debug) { if (dbgDirty) { dctx.clearRect(0, 0, W, H); dbgDirty = false; } return; }   // sin debug: no tocar la capa (antes se borraba en cada paquete de manos)
+  dctx.clearRect(0, 0, W, H); dbgDirty = true;
   const line = (ny, col, txt) => {
     const [, y] = toScreen(0, ny);
     dctx.setLineDash([10, 8]); dctx.strokeStyle = col; dctx.lineWidth = 2;

@@ -48,11 +48,8 @@
 
   /* fondo: imagen fija (se dibuja una sola vez) */
   .bg { position: absolute; left: -30px; top: -30px; width: 360px; height: 400px; }
-  /* borde dorado que recorre la púa: solo se mueve el trazo */
+  /* borde dorado que recorre la púa: se dibuja en su propio lienzo (antes un SVG animado obligaba a repintar todo el panel en cada cuadro) */
   .borde { position: absolute; left: 0; top: 0; width: 300px; height: 340px; overflow: visible; }
-  .borde path { stroke-dasharray: 220 680; animation: recorrer 3.2s linear infinite; }
-  .borde path.b2 { animation-delay: -1.6s; }
-  @keyframes recorrer { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -900; } }
   .brillo { position: absolute; left: 0; top: 0; width: 300px; height: 340px; overflow: hidden;
     clip-path: path('M150 334C112 296 10 178 10 96 10 34 60 8 150 8s140 26 140 88c0 82-102 200-140 238z'); }
   .brillo i { position: absolute; top: -40px; left: -120px; width: 70px; height: 420px; transform: skewX(-18deg);
@@ -147,11 +144,7 @@
 <div id="box">
   <div class="panel" id="P">
     <img class="bg" alt="" id="bg">
-    <svg class="borde" viewBox="0 0 300 340" aria-hidden="true">
-      <defs><linearGradient id="gb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff6cf"/><stop offset=".5" stop-color="#f6c445"/><stop offset="1" stop-color="#b8801c"/></linearGradient></defs>
-      <path d="M150 334C112 296 10 178 10 96 10 34 60 8 150 8s140 26 140 88c0 82-102 200-140 238z" fill="none" stroke="url(#gb)" stroke-width="6" stroke-linecap="round"/>
-      <path class="b2" d="M150 334C112 296 10 178 10 96 10 34 60 8 150 8s140 26 140 88c0 82-102 200-140 238z" fill="none" stroke="url(#gb)" stroke-width="6" stroke-linecap="round"/>
-    </svg>
+    <canvas class="borde" id="borde" width="600" height="680" aria-hidden="true"></canvas>
     <div class="brillo"><i></i></div>
     <div class="halo"></div>
     <div class="ico" id="ico"></div>
@@ -194,7 +187,21 @@ document.documentElement.style.setProperty('--glow', PAL.glow);
 document.documentElement.style.setProperty('--halo', PAL.halo);
 
 const $ = id => document.getElementById(id);
-$('gb').innerHTML = `<stop offset="0" stop-color="${PAL.borde[0]}"/><stop offset=".5" stop-color="${PAL.borde[1]}"/><stop offset="1" stop-color="${PAL.borde[2]}"/>`;
+/* borde que recorre la púa: dos trazos de 220 (hueco 680) dando la vuelta cada 3,2 s, desfasados media vuelta; solo corre mientras el panel se ve */
+const bordeCv = $('borde'), bctx = bordeCv.getContext('2d'), bordePath = new Path2D('M150 334C112 296 10 178 10 96 10 34 60 8 150 8s140 26 140 88c0 82-102 200-140 238z');
+const bordeGrad = bctx.createLinearGradient(10, 8, 290, 334);
+bordeGrad.addColorStop(0, PAL.borde[0]); bordeGrad.addColorStop(.5, PAL.borde[1]); bordeGrad.addColorStop(1, PAL.borde[2]);
+let bordeOn = false;
+function bordeFrame(t) {
+  bctx.setTransform(2, 0, 0, 2, 0, 0); bctx.clearRect(0, 0, 300, 340);
+  if (P.className === 'panel') { bordeOn = false; return; }           // escondido: se apaga
+  bctx.lineWidth = 6; bctx.lineCap = 'round'; bctx.strokeStyle = bordeGrad; bctx.setLineDash([220, 680]);
+  const off = -900 * ((t / 3200) % 1);
+  bctx.lineDashOffset = off; bctx.stroke(bordePath);
+  bctx.lineDashOffset = off - 450; bctx.stroke(bordePath);
+  requestAnimationFrame(bordeFrame);
+}
+const bordeStart = () => { if (!bordeOn) { bordeOn = true; requestAnimationFrame(bordeFrame); } };
 const P = $('P'), box = $('box'), rot = $('rot'), fx = $('fx');
 
 /* ---------- POSICIÓN: fuente chica = la púa llena la fuente (se mueve en OBS); lienzo 1080x1920 = arriba a la derecha ---------- */
@@ -329,7 +336,7 @@ function tapScene() {
 let visible = false, busy = false, alt = 1, timers = [];
 const later = (f, ms) => timers.push(setTimeout(f, ms));
 const clearAll = () => { timers.forEach(clearTimeout); timers = []; };
-function show() { if (visible) return; visible = true; P.className = 'panel on'; }
+function show() { if (visible) return; visible = true; P.className = 'panel on'; bordeStart(); }
 function hide() {
   if (CFG.fijo) return invite(true);
   visible = false; P.className = 'panel off';

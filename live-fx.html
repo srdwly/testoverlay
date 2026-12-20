@@ -224,6 +224,7 @@ function spawnHeart(x, y, opts = {}) {
       c1: Math.random() < 0.5 ? '#fff' : c1
     });
   }
+  wake();
 }
 
 function burst(x, y, big = false) {
@@ -231,12 +232,13 @@ function burst(x, y, big = false) {
   else { spawnHeart(x, y); setTimeout(() => spawnHeart(x, y, { scale: 0.7 }), 90); }
 }
 
-let last = performance.now(), dirty = false;
+let last = performance.now(), dirty = false, running = false;
+function wake() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!particles.length) {                       // nada que dibujar: no gastar
+  if (!particles.length) {                       // nada que dibujar: el bucle se apaga (0 % de procesador) hasta el próximo corazón
     if (dirty) { ctx.clearRect(0, 0, W, H); dirty = false; }
-    return requestAnimationFrame(frame);
+    running = false; return;
   }
   dirty = true;
   ctx.clearRect(0, 0, W, H);
@@ -270,7 +272,6 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 function easeOutBack(x) { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
-requestAnimationFrame(frame);
 
   return { burst, spawnHeart };
 })();
@@ -336,6 +337,7 @@ function triggerStar(x = W / 2, y = H * 0.4) {
   star.ox = x; star.oy = y; star.nextStrike = now + 1200;
   thunderStrike(x, y, now);
   bolts.push(makeEdgeBolt(), makeEdgeBolt());
+  wake();
 }
 
 /* ⚡ Trueno: rayos que bajan desde el cielo (arriba de la escena) hasta la mano,
@@ -411,7 +413,8 @@ function envelope(now) {
   return Math.max(0, Math.min(1, a, b));
 }
 
-let last = performance.now(), dirty = false, glowCache = null;
+let last = performance.now(), dirty = false, glowCache = null, running = false;
+function wake() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
 function edgeGlow() {                            // degradado de bordes: se crea una vez por tamaño
   if (glowCache && glowCache.w === W && glowCache.h === H) return glowCache.cv;
   const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(W)); cv.height = Math.max(1, Math.round(H));
@@ -434,9 +437,9 @@ function edgeGlow() {                            // degradado de bordes: se crea
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (star.active && now > star.end) star.active = false;
-  if (!star.active && !parts.length && !bolts.length) {   // en reposo: no dibujar nada
+  if (!star.active && !parts.length && !bolts.length) {   // en reposo: el bucle se apaga hasta el próximo modo estrella
     if (dirty) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore(); dirty = false; }
-    return requestAnimationFrame(frame);
+    running = false; return;
   }
   dirty = true;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore();
@@ -523,7 +526,6 @@ function frame(now) {
   ctx.restore();
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
 
 const bannerCv = document.createElement('canvas'), bctx = bannerCv.getContext('2d');
 function drawBanner(now, k) {
@@ -727,9 +729,10 @@ let camList = [], camLabel = '';
 const trail = { 15: [], 16: [] };
 const dbgState = { hands: [], strumIdx: [], pose: null, fps: 0 };
 const perf = { delegate: '?', hand: 0, pose: 0 };
+let dbgDirty = true;
 function drawDebug() {
-  dctx.clearRect(0, 0, W, H);
-  if (!CFG.debug) return;
+  if (!CFG.debug) { if (dbgDirty) { dctx.clearRect(0, 0, W, H); dbgDirty = false; } return; }   // sin debug: no tocar la capa (antes se borraba en cada paquete de manos)
+  dctx.clearRect(0, 0, W, H); dbgDirty = true;
   const { hands, strumIdx, pose: L, fps } = dbgState;
   const lines = [`modo: ${CFG.mode}${CFG.mirror ? ' (espejo)' : ''}  rot: ${ROT}°  mano: ${HAND}  fps: ${fps}  relay: ${relayState}`,
                  `cámara: ${camLabel}  ${video.videoWidth}×${video.videoHeight}`,

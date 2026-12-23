@@ -1950,12 +1950,16 @@ function deFabrica(uid, tipico, eli = {}) {                          // al azar 
 function alAzar(uid, m, piel) { const o = deFabrica(uid, Math.random() < 0.5, { m, s: '#' + Math.random() }); if (piel !== undefined) o.piel = piel; return aCodigo(o); }
 function ropaDe(uid, eli, est, i) { eli = eli || {}; let o = (eli.c && deCodigo(eli.c)) || deFabrica(uid, true, eli); if (est && est !== 'base' && TEMA[est]) o = TEMA[est](o.traje ? deFabrica(uid, false, { m: o.m }) : o, i); return { ...o, guitarra: false }; }
 renderer.resetState();
-return { FOCO, KM, NF, DAT, nuevo, pintar, mover, ordenar: L => { filas = ordenar(L); }, pulso: (p, t) => { pulso = p; reloj = t; }, paso: pasoDe, ropaDe, alAzar, deCodigo, ropa: o => ropa(o, DET), sube: o => (CABEZA[o.cab].sube || 0), PASOS, MOD, FOLK, NOMPASO, ESTILOS, TIPICOS, K, TRAJE, ponerTraje, claveRopa, cuenta: () => [dibujos, tris], AR1, AR2, dado };
+return { FOCO, KM, NF, DAT, nuevo, pintar, mover, ordenar: L => { filas = ordenar(L); }, pulso: (p, t) => { pulso = p; reloj = t; }, paso: pasoDe, ropaDe, alAzar, aCodigo, deCodigo, ropa: o => ropa(o, DET), sube: o => (CABEZA[o.cab].sube || 0), PASOS, MOD, FOLK, NOMPASO, ESTILOS, TIPICOS, K, TRAJE, ponerTraje, claveRopa, cuenta: () => [dibujos, tris], AR1, AR2, dado };
 })();
 
 const _hsl = new THREE.Color(); const CODKEY = 'baile3d_ropa_v1'; let CODIGOS = {}; try { CODIGOS = JSON.parse(localStorage.getItem(CODKEY) || '{}') || {}; } catch (e) {}
-let ESTILO = MU.ESTILOS[Q.get('estilo')] ? Q.get('estilo') : 'base';
-let SEMILLA = '';                                       // cambia con !azar todos
+// !azar todos y el género (!disco…) siguen al recargar la fuente (hasta 12 h)
+const PINTAKEY = 'baile3d_pinta_v1', PINTA = (() => { try { const p = !Q.has('test') && !Q.has('demo') && JSON.parse(localStorage.getItem(PINTAKEY) || 'null'); return p && Date.now() - p.at < 432e5 ? p : {}; } catch (e) { return {}; } })();
+let ESTILO = MU.ESTILOS[Q.get('estilo')] ? Q.get('estilo') : MU.ESTILOS[PINTA.e] ? PINTA.e : 'base';
+const guardarRopa = () => { if (!Q.has('test') && !Q.has('demo')) try { localStorage.setItem(CODKEY, JSON.stringify(CODIGOS)); } catch (e) {} };
+const guardarPinta = () => { if (!Q.has('test') && !Q.has('demo')) try { localStorage.setItem(PINTAKEY, JSON.stringify({ at: Date.now(), s: SEMILLA, e: ESTILO })); } catch (e) {} };
+let SEMILLA = PINTA.s || '';                                       // cambia con !azar todos
 const GORRO = ['nada', 'bandana', 'lentes', 'negro'], GRIS = [18, 17, 19];
 class Dancer {
   constructor(i, origin, lvl = 1) {
@@ -2105,7 +2109,7 @@ class Dancer {
     this.vestir();
   }
   vestir() {                                          // la ropa de esta persona, con lo que ganó por nivel
-    const eli = { ...CODIGOS[this.uid] }, p = this.person; if (!eli.c && !eli.t && SEMILLA) eli.s = SEMILLA; if (p && p.uid === this.uid && eli.m === undefined) eli.m = CUERPO.de(p.uid, p.nom, p.pic, () => { if (this.person === p) { this.vestir(); this.rotUntil = 0; choreo.dirty = true; } });
+    const eli = { ...CODIGOS[this.uid] }, p = this.person; if (!eli.c && !eli.t && SEMILLA) eli.s = SEMILLA; if (p && p.uid === this.uid) { const m = CUERPO.de(p.uid, p.nom, p.pic, () => { if (this.person === p) { this.vestir(); this.rotUntil = 0; choreo.dirty = true; } }); if (eli.m === undefined) eli.m = m; }
     let o = MU.ropaDe(this.uid, eli, this.grey ? 'base' : ESTILO, this.i); const l = this.lvl, has = k => l >= LVM[k];
     if (this.grey) { const q = MU.ropaDe(this.uid, { t: '', m: o.m }, 'base', this.i); o = { ...q, cab: 'nada', vestido: null, arriba: 'polera', abajo: 'jogger', calz: 'zap', c: GRIS }; }   // todavía no regaló: ropa gris
     if (!o.traje) { const g = has('hat') ? 3 : has('glasses') ? 2 : has('band') ? 1 : 0; if (g) o = { ...o, cab: GORRO[g] }; }
@@ -3442,28 +3446,30 @@ const CUERPO = (() => {
   const FKEY = 'baile3d_cuerpo_v1', sabe = Object.create(null), pend = new Map(); try { Object.assign(sabe, JSON.parse(localStorage.getItem(FKEY) || '{}')); } catch (e) {}
   const preguntar = q => LUCES.enviar({ a: 'cuerpo', uid: q.uid, nombre: q.nombre, pic: q.pic, seguro: q.seguro });
   function recibir(r) { const uid = r.cuerpoDe, q = pend.get(uid); if (!q) return; q.listo = true; let cambia = false;
-    if (r.elige && !CODIGOS[uid]) { CODIGOS[uid] = r.elige; cambia = true; if (!TESTING) try { localStorage.setItem(CODKEY, JSON.stringify(CODIGOS)); } catch (e) {} }
+    const v = CODIGOS[uid]; if (q.yo) ; else if (v && (v.falta || !r.elige)) elegido(uid, v);                                                                     // lo eligió con la app cerrada: ahora se guarda allá
+    else if (r.elige && (!v || v.m !== r.elige.m || v.t !== r.elige.t || v.c !== r.elige.c)) { CODIGOS[uid] = r.elige; cambia = true; guardarRopa(); }   // manda lo guardado en la app: OBS puede perder lo último al recargar
     if (typeof r.m === 'boolean' && sabe[uid] !== r.m) { sabe[uid] = r.m; cambia = true; const ks = Object.keys(sabe); if (ks.length > 3000) delete sabe[ks[0]]; if (!TESTING) try { localStorage.setItem(FKEY, JSON.stringify(sabe)); } catch (e) {} }
     if (cambia) q.fn(); }
-  const alConectar = () => { for (const q of pend.values()) if (!q.listo) preguntar(q); };
-  const elegido = (uid, v) => LUCES.enviar({ a: 'elige', uid, elige: { m: v.m, t: v.t, c: v.c } });
+  const alConectar = () => { for (const u in CODIGOS) if (CODIGOS[u].falta) elegido(u, CODIGOS[u]); for (const q of pend.values()) if (!q.listo) preguntar(q); };
+  function elegido(uid, v) { const q = pend.get(uid); if (q) q.yo = true; if (LUCES.enviar({ a: 'elige', uid, elige: { m: v.m, t: v.t, c: v.c } })) delete v.falta; else v.falta = 1; guardarRopa(); }
   // cuerpo de esta persona: true = mujer, false = hombre, undefined = no se sabe (queda al azar). fn se llama si la app lo aclara después
   function de(uid, nombre, pic, fn) { if (MODO === 'azar' || !uid) return undefined; const n = porNombre(uid, nombre || ''), seguro = n.m !== null && n.s >= 0.8;
     if (fn && MODO !== 'nombre') { const q = pend.get(uid); if (q) { q.fn = fn; if (!q.pic && pic) q.pic = pic; } else { const k = { uid, nombre: String(nombre || '').slice(0, 60), pic: /^https:/.test(pic || '') ? pic : '', seguro: seguro || uid in sabe, fn, listo: false }; pend.set(uid, k); if (pend.size > 500) pend.delete(pend.keys().next().value); preguntar(k); } }
     return seguro ? n.m : uid in sabe ? sabe[uid] : n.m === null ? undefined : n.m; }
-  return { de, porNombre, recibir, alConectar, elegido, sabe };
+  return { de, limpio, porNombre, recibir, alConectar, elegido, sabe };
 })();
+const quienEs = x => { if (people.has(x)) return x; const l = s => CUERPO.limpio(s).replace(/[^a-z0-9]/g, ''), q = l(x), L = q.length > 2 ? onFloor().filter(p => l(p.uid).startsWith(q) || l(p.nom).startsWith(q)) : []; return L.length === 1 ? L[0].uid : x; };
 const azarT = new Map();
 function elegirRopa(uid, low, nombre) { if (/^!(azar|(ropa\s+)?(azar|aleatori[ao]|random|sorpresa))\b/u.test(low)) {
     if (OWNERS.includes(uid) && /\btodos\b/.test(low)) { SEMILLA = '#' + Math.random(); ponerEstilo('base'); return true; }   // toda la pista; quien ya eligió código o traje se queda con lo suyo
     const t = nowS(); if (t - (azarT.get(uid) ?? -99) < 5) return true; if (azarT.size > 500) azarT.clear(); azarT.set(uid, t);           // una vez cada 5 s por persona
     const p = people.get(uid), o = p && p.d && p.d.mu.o, v = CODIGOS[uid] || {}; const m = o ? o.m : v.m ?? CUERPO.de(uid, nombre || uid, ''); low = '!ropa ' + MU.alAzar(uid, m, o ? o.piel : undefined).toLowerCase(); }
-  const otro = OWNERS.includes(uid) && low.match(/^!(ella|[eé]l)\s+@?(\S+)/u); if (otro) uid = otro[2];                 // el dueño corrige a otra persona: !ella @usuario
+  const otro = OWNERS.includes(uid) && low.match(/^!(ella|[eé]l)\s+@?(\S+)/u); if (otro) uid = quienEs(otro[2]);                 // el dueño corrige a otra persona: !ella @usuario
   const m = low.match(/^!(ropa|ella|[eé]l)\b\s*(\S*)/u) || low.match(/^!([eé]l)$/u); if (!m) return false; const v = Object.assign({}, CODIGOS[uid]);
-  if (m[1] === 'ropa') { const q = TRAJE_DE[m[2]] || m[2]; if (MU.TRAJE[q]) { v.t = q; delete v.c; } else if (q === 'moderno' || q === 'moderna') { v.t = ''; delete v.c; } else if (MU.deCodigo(q)) { v.c = q.toUpperCase(); } else return true; } else { v.m = m[1] === 'ella'; delete v.c; }
-  CODIGOS[uid] = v; CUERPO.elegido(uid, v); if (!TESTING) try { localStorage.setItem(CODKEY, JSON.stringify(CODIGOS)); } catch (e) {}
+  if (m[1] === 'ropa') { const q = TRAJE_DE[m[2]] || m[2]; if (MU.TRAJE[q]) { v.t = q; delete v.c; } else if (q === 'moderno' || q === 'moderna') { v.t = ''; delete v.c; } else if (MU.deCodigo(q)) { v.c = q.toUpperCase(); } else return true; } else { v.m = m[1] === 'ella'; const o = v.c && MU.deCodigo(v.c); if (o) v.c = MU.aCodigo({ ...o, m: v.m }); }
+  CODIGOS[uid] = v; CUERPO.elegido(uid, v);
   const p = people.get(uid); if (p && p.d) { p.d.vestir(); p.d.rotUntil = 0; choreo.dirty = true; doSpecial(p, 'giro'); } return true; }
-function ponerEstilo(e) { ESTILO = e; for (const d of dancers) { d.vestir(); d.rotUntil = 0; d.hist = []; } choreo.dirty = true; }
+function ponerEstilo(e) { ESTILO = e; guardarPinta(); for (const d of dancers) { d.vestir(); d.rotUntil = 0; d.hist = []; } choreo.dirty = true; }
 function handle(ev, d) { markSeen(ev, d);
   if (ev === 'gift') onGift(d); else if (ev === 'like') onLike(d); else if (ev === 'chat') onChat(d); else if (ev === 'member') onMember(d); }
 let ws = null, reTimer = null;
@@ -3505,10 +3511,10 @@ function checkQuie() { saveQuie(); saveSeen();
 setTimeout(checkQuie, 3000); setInterval(checkQuie, 60000); setInterval(saveSeen, 10000);
 // si OBS recarga la fuente, la pista sigue (3 min)
 function savePista() { if (TESTING) return; try { localStorage.setItem(SKEY, JSON.stringify({ at: Date.now(), bpm: BPM,
-  d: onFloor().map(p => ({ uid: p.uid, name: p.name, guest: p.guest, coins: p.coins, energy: p.energy, cap: p.cap })) })); } catch (e) {} }
+  d: onFloor().map(p => ({ uid: p.uid, name: p.name, guest: p.guest, coins: p.coins, energy: p.energy, cap: p.cap, nom: p.nom, pic: p.pic })) })); } catch (e) {} }
 setInterval(savePista, 3000);
 function loadPista() { try { const s = JSON.parse(localStorage.getItem(SKEY) || 'null'); if (!s || Date.now() - s.at > 3 * 60 * 1000 || TESTING) return;
-  for (const o of s.d || []) { const p = makePerson(o.uid, o.name, ''); Object.assign(p, { coins: Math.max(p.coins, o.coins || 0), energy: Math.max(o.energy || 0, 6), cap: o.cap || 0 });
+  for (const o of s.d || []) { const p = makePerson(o.uid, o.nom || o.name, o.pic || ''); p.name = o.name; Object.assign(p, { coins: Math.max(p.coins, o.coins || 0), energy: Math.max(o.energy || 0, 6), cap: o.cap || 0 });
     p.lvl = Math.max(p.coins ? levelOf(p.coins) : (p.guest ? 0 : 1), permExtra(p.uid)); people.set(p.uid, p); } } catch (e) {} }
 
 /* ── pruebas sin live ── */

@@ -15,7 +15,7 @@
      · Los que todavía no regalaron ni mandaron Quiéreme van con ropa gris, como antes.
      · Bandana, lentes y sombrero por nivel se ven con ropa moderna; con traje típico queda el tocado del traje.
      · Luces de pista (la animación "brasas"): siguen el bombo, la caja y los fills de la canción de la app de pedidos, iluminan a los muñecos y
-       ellos bailan al tempo de esa canción. Sin canción, luces suaves al paso de los muñecos. ?luces=0 las quita · ?luces=musica solo con canción · ?compas=0 tempo fijo
+       ellos bailan al tempo de esa canción. Sin canción, luces suaves al paso de los muñecos. ?luces=0 las quita · ?luces=musica solo con canción · ?mover=0 reflectores casi quietos · ?compas=0 tempo fijo
      · Cuerpo y ropa de mujer o de hombre según el nombre; si el nombre no alcanza, Haiku mira nombre y foto en la app de pedidos, una sola vez por persona. !ella / !él lo cambia cada persona; el dueño: !ella @usuario. ?cuerpo=nombre sin Haiku · ?cuerpo=azar como antes
    NO usar junto con baile-3d.html: comparten los datos guardados.
    Se arma con un programa a partir de baile-3d.html y armario.html.
@@ -1543,8 +1543,8 @@ void main(){ vec2 uv=vQ*.5+.5; float u=uv.x,v=uv.y, g=0.,k=0.,s=1.; vec2 cel=vec
 const FS_PLANO = `in vec3 vP; flat in vec3 vA; out vec4 o; uniform int uPaso; void main(){ o=uPaso==2?vec4(0.,0.,0.,.42):vec4(vA,1.); }`;
 const FS_CUERPO = `
 in vec3 vP,vN; in vec4 vL; in vec3 vUV; flat in ivec2 vI; flat in vec3 vA,vB; flat in vec4 vF; out vec4 o;
-uniform highp sampler2DArray uBor; uniform vec3 uOjo,uLuz,uAro1,uAro2; uniform float uT,uPulso,uSom; uniform vec3 uFocI,uFocD,uPiso,uPosI,uPosD,uDirI,uDirD;
-vec3 reflector(vec3 p,vec3 N,vec3 lp,vec3 ld,vec3 c){ vec3 d=p-lp; float r=length(d); d/=r; float nl=-dot(N,d); return c*smoothstep(cos(.25),cos(.17),dot(d,ld))*(smoothstep(.16,.26,nl)*.8+.2*smoothstep(.62,.7,nl))/(1.+r*.055); }
+uniform highp sampler2DArray uBor; uniform vec3 uOjo,uLuz,uAro1,uAro2; uniform float uT,uPulso,uSom; uniform vec3 uFocI,uFocD,uPiso,uPosI,uPosD,uDirI,uDirD; uniform vec2 uCono;
+vec3 reflector(vec3 p,vec3 N,vec3 lp,vec3 ld,vec3 c){ vec3 d=p-lp; float r=length(d); d/=r; float nl=-dot(N,d); return c*smoothstep(uCono.x,uCono.y,dot(d,ld))*(smoothstep(.16,.26,nl)*.8+.2*smoothstep(.62,.7,nl))/(1.+r*.055); }
 float bor(float d){ float w=max(fwidth(d),1e-4); return 1.-smoothstep(-w,w,d); }
 float ori(float d,float w){ return bor(abs(d)-w); }
 vec3 vivo(int k){ return k==0?vec3(.93,.1,.42):k==1?vec3(1.,.5,.08):k==2?vec3(.1,.62,.36):k==3?vec3(1.,.8,.16):k==4?vec3(.12,.62,.8):k==5?vec3(.5,.18,.68):vec3(.86,.1,.16); }
@@ -1920,7 +1920,7 @@ function mover(d, S, p, dt, b, t) { const R = huesos(d, S, p); if (dt > 0) secun
   for (let k = 0; k < 2; k++) DAT.set([...add(R.P, mv(R.pelR, [k ? -HPW : HPW, 0, 0])), k ? d.cp : d.c[2]], (d.fila * TW + 59 + k) * 4); d.S = R; }
 let GRUPOS = [];
 function ordenar(L) { GRUPOS = []; const m = new Map(); for (const d of L) m.has(d.clave) ? m.get(d.clave).push(d) : m.set(d.clave, [d]); let f = 0; for (const q of m.values()) { GRUPOS.push({ o: q[0].o, f0: f, n: q.length }); for (const d of q) d.fila = f++; } return f; }   // los que llevan lo mismo se dibujan juntos
-const LUZ = norm([-0.45, 0.95, 0.72]), VPM = new THREE.Matrix4(), ESC = new THREE.Matrix4().makeScale(KM, KM, KM), AR1 = [1, 0.62, 0.3], AR2 = [1, 0.35, 0.5], FOCO = { izq: [0, 0, 0], der: [0, 0, 0], piso: [0, 0, 0], posI: [0, 0, 0], posD: [0, 0, 0], dirI: [1, 0, 0], dirD: [-1, 0, 0], ancho: 6 }; let filas = 0, DET = 0.6;
+const LUZ = norm([-0.45, 0.95, 0.72]), VPM = new THREE.Matrix4(), ESC = new THREE.Matrix4().makeScale(KM, KM, KM), AR1 = [1, 0.62, 0.3], AR2 = [1, 0.35, 0.5], FOCO = { izq: [0, 0, 0], der: [0, 0, 0], piso: [0, 0, 0], posI: [0, 0, 0], posD: [0, 0, 0], dirI: [1, 0, 0], dirD: [-1, 0, 0], cono: [0.969, 0.986], ancho: 6 }; let filas = 0, DET = 0.6;
 const gancho = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3)), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); gancho.frustumCulled = false; gancho.renderOrder = 5; scene.add(gancho);
 const vista = new THREE.Vector4(); let pulso = 0, reloj = 0, dibujos = 0, tris = 0;
 gancho.onBeforeRender = (r, sc, c) => { if (!filas) return; r.getCurrentViewport(vista); dibujos = tris = 0;
@@ -1931,7 +1931,7 @@ gancho.onBeforeRender = (r, sc, c) => { if (!filas) return; r.getCurrentViewport
   gl.cullFace(gl.BACK); pasada(pC, 0, ojo, lin); gl.cullFace(gl.FRONT); pasada(pL, 1, ojo, lin); gl.bindVertexArray(null);
   const corte = r.getScissorTest(); r.resetState(); r.state.viewport(vista); if (corte) { r.state.setScissorTest(true); r.state.scissor(vista); } };
 function pasada(P, k, ojo, lin) { gl.useProgram(P.p); const u = P.u; gl.uniform1i(u.uD, 0); gl.uniformMatrix4fv(u.uVP, false, VPM.elements); gl.uniform3fv(u.uLuz, LUZ); gl.uniform1f(u.uLinea, lin); gl.uniform1i(u.uPaso, k);
-  if (k === 0) { gl.uniform1i(u.uBor, 1); gl.uniform3fv(u.uOjo, ojo); gl.uniform1f(u.uT, reloj); gl.uniform1f(u.uPulso, pulso); gl.uniform3fv(u.uAro1, AR1); gl.uniform3fv(u.uAro2, AR2); gl.uniform3fv(u.uFocI, FOCO.izq); gl.uniform3fv(u.uFocD, FOCO.der); gl.uniform3fv(u.uPiso, FOCO.piso); gl.uniform3fv(u.uPosI, FOCO.posI); gl.uniform3fv(u.uPosD, FOCO.posD); gl.uniform3fv(u.uDirI, FOCO.dirI); gl.uniform3fv(u.uDirD, FOCO.dirD); }
+  if (k === 0) { gl.uniform1i(u.uBor, 1); gl.uniform3fv(u.uOjo, ojo); gl.uniform1f(u.uT, reloj); gl.uniform1f(u.uPulso, pulso); gl.uniform3fv(u.uAro1, AR1); gl.uniform3fv(u.uAro2, AR2); gl.uniform3fv(u.uFocI, FOCO.izq); gl.uniform3fv(u.uFocD, FOCO.der); gl.uniform3fv(u.uPiso, FOCO.piso); gl.uniform3fv(u.uPosI, FOCO.posI); gl.uniform3fv(u.uPosD, FOCO.posD); gl.uniform3fv(u.uDirI, FOCO.dirI); gl.uniform3fv(u.uDirD, FOCO.dirD); gl.uniform2fv(u.uCono, FOCO.cono); }
   for (const { o, f0, n } of GRUPOS) { const m = ropa(o, DET), c = k ? m.n0 : m.n; if (!k) gl.uniform1f(u.uSom, CABEZA[o.cab].plano ? 1 : 0); gl.uniform1i(u.uFila, f0); gl.bindVertexArray(m.va); gl.drawElementsInstanced(gl.TRIANGLES, c, gl.UNSIGNED_SHORT, 0, n); dibujos++; tris += c / 3 * n; } }
 /* ── pasos del armario, en el formato de esta pista ── */
 function aPista(q) { const o = base(), e = a => a.map(v => v * KM); return Object.assign(o, { mx: q.x * KM, mz: q.z * KM, yaw: q.yaw, px: q.px * KM, py: (HIP + q.py) * KM - STAND, pz: q.pz * KM, hipYaw: q.hy, hipRoll: q.hr, lean: q.lean, roll: q.roll, twist: q.tw - q.hy, nod: q.nod, turn: q.turn, tilt: q.tilt, hL: e(q.hL), hR: e(q.hR), pL: q.cL.slice(), pR: q.cR.slice(), fL: e(q.fL), fR: e(q.fR), ab: q.ab, gesto: q.gesto }); }
@@ -2285,7 +2285,7 @@ function ponerBPM(nb) { const cb = beatNow(); BPM = nb; BPS = nb / 60; t0 = perf
 const LUCES = (() => {
   const MODO = Q.get('luces') || '1', ON = MODO !== '0' && !GAL, SOLO = MODO === 'musica', APP = Q.get('app') || 'localhost:8787';
   const RETRASO = num('retraso', 150) / 1000, FUERZA = num('fuerza', 1), CICLO = num('ciclo', 24) || 24, VEL = num('velocidad', 1), BRASA = Q.get('color') === 'brasa', REFL = Q.get('reflectores') !== '0', COMPAS = Q.get('compas') !== '0';
-  const foco = { posI: [0, 0, 0], dirI: [1, 0, 0], izq: [0, 0, 0], posD: [0, 0, 0], dirD: [-1, 0, 0], der: [0, 0, 0], piso: [0, 0, 0] }, _c = new THREE.Color();
+  const foco = { posI: [0, 0, 0], dirI: [1, 0, 0], izq: [0, 0, 0], posD: [0, 0, 0], dirD: [-1, 0, 0], der: [0, 0, 0], piso: [0, 0, 0], cono: [Math.cos(0.25), Math.cos(0.17)] }, _c = new THREE.Color();
   let HUE = 0, R = null, idR = null, pedido = 0, base = 0, baseT = 0, corriendo = false, ws = null, nMus = 0, nPista = 0, fijo = null, bpmLibre = null, K = null, manual = false;
   const ahora = () => fijo !== null ? fijo : corriendo ? base + (performance.now() - baseT) / 1000 : base;
   const tono = k => BRASA ? (k ? 42 : 354) : (HUE + (k ? 50 : 0)) % 360;
@@ -2328,10 +2328,10 @@ const LUCES = (() => {
   /* ── las luces, dentro de la escena 3D ── */
   const CO = 0.2, LARGO = 13, N_PAPEL = 512;                                    // media apertura del haz (rad), largo (m), papeles de confeti
   const U = { uT: { value: 0 }, uC0: { value: new THREE.Vector3() }, uC1: { value: new THREE.Vector3() }, uNivel: { value: 0 }, uAlto: { value: 4 }, uBase: { value: 0 }, uOla: { value: new THREE.Vector2(9, 0) }, uVis: { value: 0 }, uAncho: { value: 8 },
-    uPI: { value: new THREE.Vector3() }, uDI: { value: new THREE.Vector3(1, 0, 0) }, uPD: { value: new THREE.Vector3() }, uDD: { value: new THREE.Vector3(-1, 0, 0) }, uK: { value: new THREE.Vector2() } };
+    uPI: { value: new THREE.Vector3() }, uDI: { value: new THREE.Vector3(1, 0, 0) }, uPD: { value: new THREE.Vector3() }, uDD: { value: new THREE.Vector3(-1, 0, 0) }, uK: { value: new THREE.Vector2() }, uCono: { value: new THREE.Vector2(Math.cos(0.27), Math.cos(0.13)) }, uAp: { value: CO } }; let cerca = 0;
   // mezcla de luz: suma sobre lo que hay detrás y casi no lo tapa (funciona igual sobre la cámara en OBS)
   const luz = (vs, fs, o = {}) => new THREE.ShaderMaterial({ uniforms: { ...U, ...(o.u || {}) }, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
-  const CAB = 'uniform float uT,uNivel,uAlto,uBase,uVis,uAncho; uniform vec3 uC0,uC1,uPI,uDI,uPD,uDD; uniform vec2 uOla,uK;\nfloat haz(vec3 p,vec3 lp,vec3 ld){ vec3 d=p-lp; float r=length(d); return smoothstep(cos(0.27),cos(0.13),dot(d/r,ld))/(1.+r*.12); }\n';
+  const CAB = 'uniform float uT,uNivel,uAlto,uBase,uVis,uAncho; uniform vec3 uC0,uC1,uPI,uDI,uPD,uDD; uniform vec2 uOla,uK,uCono;\nfloat haz(vec3 p,vec3 lp,vec3 ld){ vec3 d=p-lp; float r=length(d); return smoothstep(uCono.x,uCono.y,dot(d/r,ld))/(1.+r*.12); }\n';
   const grupo = new THREE.Group(), lamp = []; let piso, humo = [], motas, papel, sig = 0, tAnt = null;
   const srgb = (k, v) => { const h = tono(k) / 60, x = 1 - Math.abs(h % 2 - 1), c = [[1, x, 0], [x, 1, 0], [0, 1, x], [0, x, 1], [x, 0, 1], [1, 0, x]][Math.floor(h) % 6]; v.set(...c.map(q => 0.2 + 0.8 * q)); };
   function armar() {
@@ -2364,37 +2364,60 @@ const LUCES = (() => {
       const box = new THREE.BoxGeometry(1, 1, 1), cil = new THREE.CylinderGeometry(1, 0.8, 1, 18); cil.rotateX(PI / 2);
       part(box, negro, L.g, 0, -0.3, 0, 0.46, 0.09, 0.36, 0.03); L.brazos = new THREE.Group(); L.g.add(L.brazos); for (const q of [-1, 1]) part(box, gris, L.brazos, q * 0.25, -0.1, 0, 0.05, 0.36, 0.1, 0.025);
       part(cil, negro, L.cab, 0, 0, 0, 0.2, 0.2, 0.42, 0.03); part(cil, gris, L.cab, 0, 0, 0.2, 0.225, 0.225, 0.07, 0.025);
-      L.lente = new THREE.Mesh(new THREE.CircleGeometry(0.185, 24), new THREE.MeshBasicMaterial({ color: 0x2a2a33 })); L.lente.position.z = 0.262; L.cab.add(L.lente);
+      L.aletas = [1, -1].map(q => { const a = new THREE.Group(); a.position.set(0, q * 0.2, 0.22); L.cab.add(a); part(box, gris, a, 0, 0, 0.09, 0.34, 0.025, 0.18, 0.02); return a; }); L.lente = new THREE.Mesh(new THREE.CircleGeometry(0.185, 24), new THREE.MeshBasicMaterial({ color: 0x2a2a33 })); L.lente.position.z = 0.262; L.cab.add(L.lente);
       const cono = new THREE.CylinderGeometry(1, 1, 1, 40, 14, true); cono.translate(0, 0.5, 0); cono.rotateX(PI / 2);        // eje +z, de 0 a 1
       L.haz = new THREE.Mesh(cono, luz(`uniform float uLar,uAp; varying vec3 vP,vN; varying float vL; varying vec2 vA; void main(){ float l=position.z; vL=l; vA=position.xy; float r=.17+l*uLar*tan(uAp); vec3 q=vec3(position.xy*r,.27+l*uLar); vec4 w=modelMatrix*vec4(q,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*vec3(position.xy,-tan(uAp))); gl_Position=projectionMatrix*viewMatrix*w; }`,
         `uniform float uT,uF; uniform vec3 uCo; varying vec3 vP,vN; varying float vL; varying vec2 vA; void main(){ vec3 E=normalize(cameraPosition-vP); float b=abs(dot(normalize(vN),E)); b=b*b*(3.-2.*b); float an=atan(vA.y,vA.x), hu=1.+.16*sin(an*7.+uT*.5+vL*5.)+.12*sin(vL*17.-uT*1.1+an*3.);
-          float a=uF*b*hu*(pow(1.-vL,1.7)*.42+.03*(1.-vL))*smoothstep(-.02,.06,vP.y); gl_FragColor=vec4(mix(uCo,vec3(1.),.35*pow(1.-vL,8.))*a,a*.35); }`, { u: { uLar: { value: LARGO }, uAp: { value: CO }, uCo: { value: s < 0 ? U.uC0.value : U.uC1.value }, uF: { value: 0 } } })); L.haz.frustumCulled = false; L.haz.renderOrder = 4; L.cab.add(L.haz);
+          float a=uF*b*hu*(pow(1.-vL,1.7)*.42+.03*(1.-vL))*smoothstep(-.02,.06,vP.y); gl_FragColor=vec4(mix(uCo,vec3(1.),.35*pow(1.-vL,8.))*a,a*.35); }`, { u: { uLar: { value: LARGO }, uCo: { value: s < 0 ? U.uC0.value : U.uC1.value }, uF: { value: 0 } } })); L.haz.frustumCulled = false; L.haz.renderOrder = 4; L.cab.add(L.haz);
       L.brillo = new THREE.Sprite(new THREE.SpriteMaterial(Object.assign({ map: glowTex }, ADD))); L.brillo.position.z = 0.3; L.brillo.renderOrder = 8; L.cab.add(L.brillo);
       L.sp = new THREE.SpotLight(0xffffff, 0, 0, 0.26, 0.6, 0); L.g.add(L.sp); L.sp.target.position.set(0, 0, 5); L.cab.add(L.sp.target); lamp.push(L); }
   }
   const _d = new THREE.Vector3(), _e2 = new THREE.Vector3();
-  function apuntar(L, b, e) {                                // la cabeza barre de atrás hacia adelante en 16 tiempos y sube y baja en 8, junto con la música
-    const f = b * TAU / 16 + (L.s > 0 ? 2.1 : 0), yaw = 0.07 + 0.2 * Math.sin(f), alt = 0.105 + 0.085 * Math.sin(b * TAU / 8 + (L.s > 0 ? PI : 0)) + 0.05 * e;
-    _d.set(-L.s * Math.cos(alt) * Math.cos(yaw), Math.sin(alt), Math.cos(alt) * Math.sin(yaw)); L.cab.lookAt(_e2.copy(L.pos).add(_d)); L.brazos.rotation.y = Math.atan2(_d.x, _d.z); }
+  /* coreografía de las cabezas: un movimiento distinto cada 16 tiempos, siempre al compás. yaw = hacia dónde mira en el piso (0 = al otro reflector, 1.57 = al público), alt = altura */
+  const S = x => Math.sin(x * TAU), PASO_LUZ = [
+    (b, s) => [0.08 + 0.3 * S(b / 8 + (s > 0 ? 0.33 : 0)), 0.13 + 0.09 * S(b / 4 + (s > 0 ? 0.5 : 0))],              // barrido entre los muñecos
+    (b, s) => [0.03, 0.42 - 0.36 * Math.cos(b / 8 * TAU)],                                                            // tijera: los dos suben, se cruzan arriba y bajan
+    (b, s) => [0.12 + 0.3 * S(b / 4), 0.36 + 0.26 * S(b / 4 + 0.25)],                                                  // círculos
+    (b, s) => [0.05, 0.4 + 0.36 * S(b / 8 + (s > 0 ? 0.5 : 0))],                                                      // sube y baja: uno arriba, otro abajo
+    (b, s) => { const q = b % 8 / 8; return q < 0.5 ? [0.05, 1.15 - 0.08 * Math.floor(q * 8)] : [0.12, lerp(0.83, 0.1, sstep(0.5, 0.95, q))]; },   // al cielo por pasos y cae sobre la pista
+    (b, s) => { const q = (b + (s > 0 ? 4 : 0)) % 8 / 8, k = sstep(0, 0.2, q) * (1 - sstep(0.5, 0.75, q)); return [0.1 + 1.15 * k, 0.12 + 0.12 * k]; } ];   // por turnos, saludan al público
+  const MOVER = Q.get('mover') !== '0'; let bUlt = 0, sigue = null, sigueB = 0, sigueHasta = -1, giroB = -99;
+  // un regalo: los dos reflectores buscan a quien lo mandó durante 8 tiempos
+  function seguir(d, fuerte) { if (!MOVER || !REFL || !d) return; const b = bUlt; if (!fuerte && b < sigueHasta + 8) return; sigue = d; sigueB = b; sigueHasta = b + 8; }
+  const siguiendo = b => sigue && b >= sigueB - 1 && b < sigueHasta && sigue.grp.visible && sigue.S ? 1 : 0;
+  function apuntar(L, b, e, dt, golpe, suena) {
+    let q; const s = L.s, bb = suena ? b : b / 2, n = Math.floor(bb / 16), az = k => MU.dado('luz' + k) % PASO_LUZ.length;
+    const persigue = siguiendo(b) && Math.abs(sigue.S.H.x - L.pos.x) > 2;   // si está pegado a un reflector, lo ilumina el otro
+    if (persigue) { _d.copy(sigue.S.H).sub(L.pos); _d.y -= 0.35; q = [Math.atan2(_d.z, -s * _d.x), Math.atan2(_d.y, Math.hypot(_d.x, _d.z))]; }
+    else if (!MOVER) q = [0.07 + 0.2 * S(b / 16 + (s > 0 ? 0.33 : 0)), 0.105 + 0.085 * S(b / 8 + (s > 0 ? 0.5 : 0)) + 0.05 * e];
+    else { let m = az(n); if (m === az(n - 1)) m = (m + 1 + (n & 1)) % PASO_LUZ.length; q = PASO_LUZ[suena ? m : [0, 2, 3][((n % 3) + 3) % 3]](((bb % 16) + 16) % 16, s); }
+    if (!L.v) { L.v = [0, 0]; L.a = [...q]; } const h = Math.min(dt, 0.05), K = persigue ? 130 : 90;                    // resorte: la cabeza pesa, arranca y frena
+    for (let k = 0; k < 2; k++) { L.v[k] += ((q[k] - L.a[k]) * K - L.v[k] * 15) * h; L.a[k] += L.v[k] * h; }
+    const g = clamp((b - giroB) / 3, 0, 1), yaw = L.a[0] + TAU * (g < 1 ? g * g * (3 - 2 * g) : 0), alt = clamp(L.a[1] + 0.05 * golpe * (MOVER ? 1 : 0), -0.02, 1.35);
+    _d.set(-s * Math.cos(alt) * Math.cos(yaw), Math.sin(alt), Math.cos(alt) * Math.sin(yaw)); L.cab.position.copy(_d).multiplyScalar(MOVER ? -0.07 * golpe : 0); L.cab.lookAt(_e2.copy(L.pos).add(_d).add(L.cab.position)); L.brazos.rotation.y = Math.atan2(_d.x, _d.z);
+    const ab = MOVER ? 0.25 + 0.75 * golpe : 0.6; L.aletas[0].rotation.x = -ab; L.aletas[1].rotation.x = ab; return persigue ? 1 : 0; }
   function tirar(t, tg, x0, n) { const r = azar(Math.floor(tg * 1000) + 9), A = papel.geometry.attributes; for (let i = 0; i < n; i++) { const q = sig++ % N_PAPEL; A.aO.setXYZW(q, x0, 0, -2.2 + r() * 2.9, U.uT.value); A.aV.setXYZW(q, (r() - 0.5) * 7, 9 + r() * 9, (r() - 0.5) * 4, r());
       srgb(r() < 0.5 ? 1 : 0, _e2); const w = r() < 0.2 ? 0.7 : 0.12; A.aC.setXYZ(q, _e2.x + (1 - _e2.x) * w, _e2.y + (1 - _e2.y) * w, _e2.z + (1 - _e2.z) * w); } for (const k in A) if (k !== 'position') A[k].needsUpdate = true; }
+  const ker = [0, 0];
   function cuadro(b, dt, hayGente) {
+    bUlt = b;
     if (!ON) return; if (!piso) armar(); const suena = !!idR && (corriendo || fijo !== null), paso = dt / 2;
     nMus = clamp(nMus + (suena ? paso : -paso), 0, 1); nPista = clamp(nPista + (!SOLO && !suena && hayGente ? paso : -paso), 0, 1); const nivel = Math.max(nMus, nPista * 0.7); grupo.visible = nivel >= 0.01;
     if (!grupo.visible) { for (const k of ['izq', 'der', 'piso']) foco[k].fill(0); for (const L of lamp) L.sp.intensity = 0; tAnt = null; return; }
     const t = suena || nMus > nPista ? ahora() : b / BPS, conR = R && nMus > 0.01, e = (conR ? energia(t) : 0.3) * nivel * FUERZA, libre = nMus < 0.01;
     const golpe = (l, par) => conR ? env(l, t, 0.18) * nMus : libre ? Math.exp(-(((b + par) % 2 + 2) % 2) / BPS / 0.2) * nivel * 0.8 : 0;
     const kI = Math.min(1, golpe(conR && R.bombo, 0) * FUERZA), kD = Math.min(1, golpe(conR && R.derecho, 1) * FUERZA), tp = fijo !== null ? fijo : performance.now() / 1000 % 36000; HUE = (tp / CICLO * 360) % 360;
-    srgb(0, U.uC0.value); srgb(1, U.uC1.value); U.uT.value = tp; U.uNivel.value = nivel; U.uAlto.value = (200 + 480 * e + 110 * kI) / 70; U.uBase.value = Math.min(0.7, (0.36 + 0.3 * kI) * nivel); U.uK.value.set(kI, kD);
+    srgb(0, U.uC0.value); srgb(1, U.uC1.value); U.uT.value = tp; U.uNivel.value = nivel; U.uAlto.value = (200 + 480 * e + 110 * kI) / 70; U.uBase.value = Math.min(0.7, (0.36 + 0.3 * kI) * nivel); 
     let len = 0; for (let j = 0; j < 8; j++) len += (conR ? energia(Math.max(0, t - j * 0.3)) : 0.3) / 8; U.uVis.value = 25 + 130 * len * nivel * FUERZA;
-    let ola = 9; if (conR) { const k = desde(R.caja, t + 1e-6) - 1; if (k >= 0) ola = t - R.caja[k]; if (tAnt !== null && t > tAnt && t - tAnt < 0.3) for (const fl of R.fills) if (fl[fl.length - 1] > tAnt && fl[0] <= t) fl.forEach((tg, k) => { if (tg > tAnt && tg <= t) tirar(t, tg, (fl.length > 1 ? 0.7 * k / (fl.length - 1) - 0.35 : 0) * 2 * U.uAncho.value, 40); }); tAnt = t; } else tAnt = null;
+    let ola = 9; if (conR) { const k = desde(R.caja, t + 1e-6) - 1; if (k >= 0) ola = t - R.caja[k]; if (tAnt !== null && t > tAnt && t - tAnt < 0.3) for (const fl of R.fills) if (fl[fl.length - 1] > tAnt && fl[0] <= t) fl.forEach((tg, k) => { if (k === 0 && tg > tAnt && tg <= t && MOVER && b > giroB + 6) giroB = b; if (tg > tAnt && tg <= t) tirar(t, tg, (fl.length > 1 ? 0.7 * k / (fl.length - 1) - 0.35 : 0) * 2 * U.uAncho.value, 40); }); tAnt = t; } else tAnt = null;
     U.uOla.value.set(ola, ola < 0.5 ? (1 - ola / 0.5) * nMus : 0);
-    lamp.forEach((L, i) => { const k = i ? kD : kI, C = i ? U.uC1.value : U.uC0.value; apuntar(L, b, e); L.haz.material.uniforms.uF.value = 0.1 * nivel + k; L.lente.material.color.setRGB(0.16 + (C.x * 0.6 + 0.4) * k, 0.16 + (C.y * 0.6 + 0.4) * k, 0.2 + (C.z * 0.6 + 0.4) * k, THREE.SRGBColorSpace);
-      const fr = 0.35 + 0.65 * Math.max(0, _d.z * 2.2); L.brillo.scale.setScalar((0.5 + 1.5 * k) * fr + 0.3); L.brillo.material.color.setRGB(C.x, C.y, C.z, THREE.SRGBColorSpace).multiplyScalar(0.15 * nivel + 0.85 * k);
+    { const v = !libre || nivel > 0.1 ? siguiendo(b) : 0; cerca += (v - cerca) * Math.min(1, dt * 5); const ap = lerp(CO, 0.1, cerca); U.uAp.value = ap; U.uCono.value.set(Math.cos(ap * 1.35), Math.cos(ap * 0.65)); foco.cono[0] = Math.cos(ap * 1.25); foco.cono[1] = Math.cos(ap * 0.85); U.uBase.value *= 1 - 0.55 * cerca; U.uAlto.value *= 1 - 0.3 * cerca; }
+    lamp.forEach((L, i) => { const k0 = i ? kD : kI, C = i ? U.uC1.value : U.uC0.value; const y0 = MOVER ? nivel / 0.7 : 1, sube = y0 >= 1 ? 1 : 1 + 2.7 * Math.pow(y0 - 1, 3) + 1.7 * Math.pow(y0 - 1, 2); L.pos.y = 0.34 - 1.1 * (1 - sube); L.g.position.y = L.pos.y; const sg = apuntar(L, b, e, dt, k0, !libre), k = Math.max(k0, 0.8 * sg * nivel); L.haz.material.uniforms.uF.value = (0.1 + (MOVER ? 0.1 : 0)) * nivel + k; ker[i] = k; L.lente.material.color.setRGB(0.16 + (C.x * 0.6 + 0.4) * k, 0.16 + (C.y * 0.6 + 0.4) * k, 0.2 + (C.z * 0.6 + 0.4) * k, THREE.SRGBColorSpace);
+      const fr = Math.min(1.3, 0.35 + 0.65 * Math.max(0, _d.z * 2.2)); L.brillo.scale.setScalar((0.5 + 1.5 * k) * fr + 0.3); L.brillo.material.color.setRGB(C.x, C.y, C.z, THREE.SRGBColorSpace).multiplyScalar(0.15 * nivel + 0.85 * k);
       L.sp.color.setRGB(C.x, C.y, C.z, THREE.SRGBColorSpace); L.sp.intensity = 5 * k; const P = i ? foco.posD : foco.posI, D = i ? foco.dirD : foco.dirI; P[0] = L.pos.x / MU.KM; P[1] = L.pos.y / MU.KM; P[2] = L.pos.z / MU.KM; D[0] = _d.x; D[1] = _d.y; D[2] = _d.z; (i ? U.uPD : U.uPI).value.copy(L.pos); (i ? U.uDD : U.uDI).value.copy(_d); });
-    rgb(0, REFL ? kI : 0, foco.izq); rgb(1, REFL ? kD : 0, foco.der); rgb(0, (0.35 + 0.65 * kI) * nivel * Math.min(1, 0.5 + e), foco.piso);
+    U.uK.value.set(ker[0], ker[1]); rgb(0, REFL ? ker[0] : 0, foco.izq); rgb(1, REFL ? ker[1] : 0, foco.der); rgb(0, (0.35 + 0.65 * kI) * nivel * Math.min(1, 0.5 + e) * (1 - 0.6 * cerca), foco.piso);
   }
-  return { enviar, cuadro, corregir, recibir, foco, viva: () => ON && (nMus > 0.01 || nPista > 0.01 || (!!idR && corriendo)), soltarCompas: () => { if (bpmLibre !== null) { manual = true; bpmLibre = null; } }, prueba: { poner: (d, id = 'x') => { idR = id; poner(d); }, tiempo: t => { fijo = t; }, quitar, compas, get R() { return R; }, get nivel() { return [nMus, nPista]; }, ahora, desfase: b => { const q = R && R.compas ? R.compas.tiempo(ahora()) - b : NaN; return q - Math.round(q); } } };
+  return { enviar, seguir, cuadro, corregir, recibir, foco, viva: () => ON && (nMus > 0.01 || nPista > 0.01 || (!!idR && corriendo)), soltarCompas: () => { if (bpmLibre !== null) { manual = true; bpmLibre = null; } }, prueba: { poner: (d, id = 'x') => { idR = id; poner(d); }, tiempo: t => { fijo = t; }, quitar, compas, get R() { return R; }, get nivel() { return [nMus, nPista]; }, ahora, desfase: b => { const q = R && R.compas ? R.compas.tiempo(ahora()) - b : NaN; return q - Math.round(q); } } };
 })();
 Object.assign(MU.FOCO, LUCES.foco); let luzB = null;
 const LVL_DEMO = LVM.max === 15 ? [15, 10, 7, 4, 13, 2, 8, 11] : [10, 7, 5, 3, 9, 2, 6, 4];
@@ -3291,7 +3314,7 @@ function onGiftCoins(uid, name, pic, coins, giftName, giftId) {
   const fanGift = isFanGift(giftName, giftId);
   if (fanGift) { FANS[uid] = Date.now() + CFG.fixedMin * 60000; saveFans(); QUIE[uid] = { t: Date.now(), name: name || uid, pic: pic || '' }; saveQuie(); }
   rollDay(); DAY.coins[uid] = (DAY.coins[uid] || 0) + coins; (DAY.names = DAY.names || {})[uid] = name; saveDay(); addPerm(uid, name, coins);
-  const p = getOrSpawn(uid, name, pic, 3); if (!p) return null;
+  const p = getOrSpawn(uid, name, pic, 3); if (!p) return null; LUCES.seguir(p.d, coins >= 99);
   const wasGuest = p.guest; p.coins = DAY.coins[uid];
   if (isFan(uid)) p.guest = false;
   setLvl(p, Math.max(isFan(uid) ? 1 : 0, lvlFor(uid, p.coins)));

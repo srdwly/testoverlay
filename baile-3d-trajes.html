@@ -9,7 +9,7 @@
    BAILE 3D CON TRAJES — PRUEBA (2026-12-22): la misma pista de baile-3d.html (regalos, niveles, Quiéreme y animaciones)
    con los muñecos de armario.html en lugar de los de palo. baile-3d.html sigue igual.
      · Cada usuario tiene siempre la misma ropa (al azar según su usuario). En el chat puede elegir: !ropa CODIGO (los 10 signos que da armario.html),
-       !ropa tinku (o cualquier traje), !ropa moderno, !azar (atuendo nuevo al azar), !ella, !él. El dueño: !azar todos.
+       !ropa tinku (o cualquier traje), !ropa moderno, !azar (atuendo nuevo al azar), !ella, !él. El dueño: !azar todos, !entra @usuario (invita 24 h a quien ya gastó su Quiéreme en otro live).
      · Con traje típico baila SU danza; con ropa moderna, los pasos modernos. ?estilo=disco|cumbia|rock|balada|folklore|caporales|alternativo cambia la ropa de todos.
        El dueño también puede con !disco !cumbia !rock !balada !folklore !caporales !alternativo (también !grunge !goth !y2k) !normal
      · Los que todavía no regalaron ni mandaron Quiéreme van con ropa gris, como antes.
@@ -3373,7 +3373,7 @@ function onGift(d) {
 }
 function onLike(d) {
   const uid = (d.uniqueId || d.userId || '').toString().toLowerCase(); if (!uid) return;
-  DAY.act = Date.now();
+  rollDay();
   let p = people.get(uid);
   if (p && p.name === p.uid && d.nickname && d.nickname.toLowerCase() !== uid) { p.name = String(d.nickname).slice(0, 13); if (p.d) { p.d.name = p.name; p.d.nameW = 0; } (DAY.names = DAY.names || {})[uid] = d.nickname; }
   if (!p) { if (!CFG.guests && !isFan(uid)) return; p = getOrSpawn(uid, d.nickname || uid, d.profilePictureUrl || '', isFan(uid) ? 2 : 1); if (!p) return; addEnergy(p, capOf(p)); p.lastTap = nowS(); return; }
@@ -3387,6 +3387,7 @@ function onChat(d) {
     const m = low.match(/^!bpm\s+(\d{2,3})/);
     if (m) { LUCES.soltarCompas(); ponerBPM(clamp(+m[1], 60, 200)); return; }
     const es = { normal: 'base', todo: 'base', caporal: 'caporales', bolivia: 'folklore', folclore: 'folklore', baladas: 'balada', cumbias: 'cumbia', grunge: 'alternativo', goth: 'alternativo', gotico: 'alternativo', 'gótico': 'alternativo', emo: 'alternativo', punk: 'alternativo', y2k: 'alternativo' }, em = low.match(/^!([\p{L}\d]+)$/u), en = em && (es[em[1]] || em[1]); if (en && MU.ESTILOS[en]) { ponerEstilo(en); return; }
+    const inv = low.match(/^!entra\s+@?(\S+)/u); if (inv) { invitar(inv[1]); return; }
     if (low === '!fiesta') { if (people.size) startFiesta(); return; }
     if (low === '!reiniciar') { DAY = { day: dayKey(Date.now()), act: Date.now(), coins: {}, v: 2 }; saveDay(); for (const p of [...people.values()]) { p.coins = 0; leave(p, true); } return; }
     if (low === '!respaldo') { permDirty = Date.now(); if (obsReady) { permDirty = 0; obsBackup(); } else obsConnect(); return; }
@@ -3458,7 +3459,9 @@ const CUERPO = (() => {
     return seguro ? n.m : uid in sabe ? sabe[uid] : n.m === null ? undefined : n.m; }
   return { de, limpio, porNombre, recibir, alConectar, elegido, sabe };
 })();
-const quienEs = x => { if (people.has(x)) return x; const l = s => CUERPO.limpio(s).replace(/[^a-z0-9]/g, ''), q = l(x), L = q.length > 2 ? onFloor().filter(p => l(p.uid).startsWith(q) || l(p.nom).startsWith(q)) : []; return L.length === 1 ? L[0].uid : x; };
+const quienEs = x => { if (people.has(x)) return x; const l = s => CUERPO.limpio(s).replace(/[^a-z0-9]/g, ''), q = l(x), busca = G => { const L = q.length > 2 ? G.filter(p => l(p.uid).startsWith(q) || l(p.nom).startsWith(q)) : []; return L.length === 1 ? L[0].uid : ''; }; return (VISTOS.has(x) && x) || busca(onFloor()) || busca([...VISTOS.values()]) || x; };
+// el dueño invita a quien ya gastó su Quiéreme del día en otro live: !entra @clarita → 24 h, igual que un Quiéreme (no suma monedas)
+function invitar(x) { const uid = quienEs(x), v = VISTOS.get(uid); if (!v) return; QUIE[uid] = { t: Date.now(), name: v.nom, pic: v.pic }; saveQuie(); const p = fanIn(uid, v.nom, v.pic); if (p) p.guest = false; }
 const azarT = new Map();
 function elegirRopa(uid, low, nombre) { if (/^!(azar|(ropa\s+)?(azar|aleatori[ao]|random|sorpresa))\b/u.test(low)) {
     if (OWNERS.includes(uid) && /\btodos\b/.test(low)) { SEMILLA = '#' + Math.random(); ponerEstilo('base'); return true; }   // toda la pista; quien ya eligió código o traje se queda con lo suyo
@@ -3470,7 +3473,10 @@ function elegirRopa(uid, low, nombre) { if (/^!(azar|(ropa\s+)?(azar|aleatori[ao
   CODIGOS[uid] = v; CUERPO.elegido(uid, v);
   const p = people.get(uid); if (p && p.d) { p.d.vestir(); p.d.rotUntil = 0; choreo.dirty = true; doSpecial(p, 'giro'); } return true; }
 function ponerEstilo(e) { ESTILO = e; guardarPinta(); for (const d of dancers) { d.vestir(); d.rotUntil = 0; d.hist = []; } choreo.dirty = true; }
+const VISTOS = new Map();                                       // quiénes participaron en este live (para que el dueño los nombre: !entra @clarita)
 function handle(ev, d) { markSeen(ev, d);
+  if (ev === 'chat' || ev === 'like' || ev === 'member') { const uid = (d.uniqueId || d.userId || '').toString().toLowerCase(); if (uid) { VISTOS.delete(uid); VISTOS.set(uid, { uid, nom: String(d.nickname || uid), pic: d.profilePictureUrl || '' }); if (VISTOS.size > 800) VISTOS.delete(VISTOS.keys().next().value);
+    if (isFan(uid)) { const p = people.get(uid); if (!p || p.leaving) fanIn(uid, d.nickname, d.profilePictureUrl); } } }   // con Quiéreme de las últimas 24 h entra al toque (antes esperaba la revisión de cada minuto)
   if (ev === 'gift') onGift(d); else if (ev === 'like') onLike(d); else if (ev === 'chat') onChat(d); else if (ev === 'member') onMember(d); }
 let ws = null, reTimer = null;
 function connect() {

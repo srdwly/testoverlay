@@ -269,8 +269,18 @@ $('cola').addEventListener('drop', e => {
 $('cola').addEventListener('dragend', () => { arrastrando = null; limpiarMarcas(); if (S) pintar(); });
 function tonoA(c) { centsAct = Math.max(-300, Math.min(300, c)); tonoLocalT = Date.now(); $('cents').textContent = (centsAct > 0 ? '+' : '') + centsAct + ' ¢'; enviar({ a: 'tono', v: centsAct }); }
 function tono(d) { tonoA(centsAct + d); }
-function editar(id) { const it = S.items.find(x => x.id === id); const q = prompt('Búsqueda en YouTube:', it ? it.busqueda : ''); if (q) enviar({ a: 'editar', id, q }); }
-function deChat(k) { const m = S.chat.find(x => x.k === k); const q = prompt('¿Qué busco en YouTube?', m ? m.texto : ''); if (q) enviar({ a: 'agregarDeChat', k, q }); }
+// Ventanita propia (no prompt/confirm del navegador: esas congelan la pestaña y cortan el audio)
+function dialogo(titulo, valor, cb) {
+  const d = $('dlg'), inp = $('dlgTxt');
+  $('dlgTit').textContent = titulo;
+  inp.style.display = valor === null ? 'none' : ''; inp.value = valor || '';
+  d.style.display = 'flex'; if (valor !== null) { inp.focus(); inp.select(); }
+  const cerrar = ok => { d.style.display = 'none'; $('dlgOk').onclick = $('dlgNo').onclick = inp.onkeydown = null; if (ok) cb(valor === null ? true : inp.value.trim()); };
+  $('dlgOk').onclick = () => cerrar(true); $('dlgNo').onclick = () => cerrar(false);
+  inp.onkeydown = e => { if (e.key === 'Enter') cerrar(true); else if (e.key === 'Escape') cerrar(false); };
+}
+function editar(id) { const it = S.items.find(x => x.id === id); dialogo('Búsqueda en YouTube (se recuerda para la próxima):', it ? it.busqueda : '', q => { if (q) enviar({ a: 'editar', id, q }); }); }
+function deChat(k) { const m = S.chat.find(x => x.k === k); dialogo('¿Qué busco en YouTube? (se recuerda para la próxima):', m ? m.texto : '', q => { if (q) enviar({ a: 'agregarDeChat', k, q }); }); }
 $('pausa').onclick = () => enviar({ a: S && (S.pausado || !S.actual) ? 'sigue' : 'pausa' });
 $('atras').onclick = () => enviar({ a: 'saltarSeg', s: -10 });
 $('adelante').onclick = () => enviar({ a: 'saltarSeg', s: 10 });
@@ -283,8 +293,15 @@ $('usaIA').onchange = e => enviar({ a: 'detector', v: e.target.checked ? 'ia' : 
 $('agregar').onclick = () => { const q = $('nuevo').value.trim(); if (q) { enviar({ a: 'agregar', q }); $('nuevo').value = ''; } };
 $('nuevo').onkeydown = e => { if (e.key === 'Enter') $('agregar').click(); };
 $('buscarLocales').onclick = () => enviar({ a: 'buscarLocales' });
-$('vaciar').onclick = () => { if (confirm('¿Vaciar toda la cola?')) enviar({ a: 'vaciar' }); };
+$('vaciar').onclick = () => dialogo('¿Vaciar toda la cola?', null, () => enviar({ a: 'vaciar' }));
 conectar();
 </script>
+<div id="dlg" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;align-items:center;justify-content:center">
+  <div style="background:#1e1e24;border:1px solid #444;border-radius:10px;padding:16px;width:min(520px,90vw)">
+    <div id="dlgTit" style="margin-bottom:10px"></div>
+    <input type="text" id="dlgTxt" style="width:100%;box-sizing:border-box;margin-bottom:12px">
+    <div style="text-align:right"><button id="dlgNo" class="chico">Cancelar</button> <button id="dlgOk">Aceptar</button></div>
+  </div>
+</div>
 </body>
 </html>

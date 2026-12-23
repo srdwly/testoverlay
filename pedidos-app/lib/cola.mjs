@@ -1,9 +1,12 @@
 // Cola de pedidos: un pedido activo por persona, Sombrero sube al tope. Una canción puede volver a pedirse
 // cuantas veces quieran, pero en la cola aparece una sola vez a la vez (los que la repiten se suman con +1).
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
 
 let sigId = 1;
 const norm = s => String(s || '').toLowerCase();
+const existe = f => { try { return fs.existsSync(f); } catch (e) { return false; } };
 
 export class Cola extends EventEmitter {
   constructor(cfg, buscar) {
@@ -12,6 +15,7 @@ export class Cola extends EventEmitter {
     this.items = [];          // pendientes (buscando | lista | error)
     this.actual = null;       // el que suena
     this.historial = [];      // { videoId, titulo, nombre, t }
+    this.conteo = {};         // videoId → { n: veces que sonó POR PEDIDO, video } (el relleno no cuenta)
     this.credito = {};        // uid → { n: Sombreros sin usar todavía, t: hora del último }
     this.creditoNombre = {};  // uid → nombre (para mostrarlo en el panel)
   }
@@ -21,12 +25,33 @@ export class Cola extends EventEmitter {
     if (!e) return;
     this.items = (e.items || []).filter(x => x.estado === 'lista' || x.estado === 'manual').map(x => ({ tambien: [], ...x }));
     this.historial = e.historial || [];
+    this.conteo = e.conteo || {};
+    if (!e.conteo) for (const h of this.historial) {      // primera vez: se arma con lo que ya sonó
+      if (!h.videoId || h.relleno) continue;
+      const c = this.conteo[h.videoId] ||= { n: 0, video: { id: h.videoId, titulo: h.titulo, duracion: 0 } }; c.n++;
+    }
     this.credito = {};
     for (const [u, c] of Object.entries(e.credito || {})) this.credito[u] = typeof c === 'number' ? { n: 1, t: c } : c;   // formato viejo: solo la hora
     this.creditoNombre = e.creditoNombre || {};
     sigId = Math.max(sigId, ...this.items.map(x => x.id + 1), 1);
   }
-  guardable() { return { items: this.items, historial: this.historial.slice(-200), credito: this.credito, creditoNombre: this.creditoNombre }; }
+  guardable() { return { items: this.items, historial: this.historial.slice(-200), credito: this.credito, creditoNombre: this.creditoNombre, conteo: this.conteo }; }
+
+  // Cola vacía: una al azar entre las más pedidas (cfg.rellenoTop, 15), sin repetir las últimas que sonaron.
+  // No suma al conteo: el relleno no cambia cuáles son las más pedidas.
+  relleno() {
+    const top = Object.entries(this.conteo).filter(([, c]) => c.video && c.n > 0).sort((a, b) => b[1].n - a[1].n).slice(0, this.cfg.rellenoTop || 15);
+    const recientes = new Set(this.historial.slice(-(this.cfg.rellenoSinRepetir || 10)).map(h => h.videoId));
+    let pool = top.filter(([id]) => !recientes.has(id)); if (!pool.length) pool = top;
+    if (!pool.length) return null;
+    const [, c] = pool[Math.floor(Math.random() * pool.length)];
+    const video = { ...c.video };
+    if (video.id.startsWith('local:') && !video.ruta && this.cfg.carpetaLocal) video.ruta = path.join(this.cfg.carpetaLocal, video.id.slice(6));
+    if (video.ruta && !existe(video.ruta)) { delete this.conteo[video.id]; return this.relleno(); }   // la pista ya no está
+    const it = { id: sigId++, uid: '', nombre: '🎲 Las más pedidas', original: '', busqueda: c.video.titulo, fuente: 'relleno', repertorio: null, tambien: [], sombrero: false, estado: 'lista', video, error: '', t: Date.now(), relleno: true };
+    this.items.push(it); this.cambio();
+    return it;
+  }
 
   // Sombreros guardados que todavía no se usaron (para el panel)
   pendientes() {
@@ -235,7 +260,15 @@ export class Cola extends EventEmitter {
     this.cambio();
   }
   subir(id) { const i = this.items.findIndex(x => x.id === id); if (i > 0) { const [it] = this.items.splice(i, 1); this.items.unshift(it); this.cambio(); } }
-  editar(id, busqueda) { const it = this.items.find(x => x.id === id); if (it && busqueda.trim()) { it.busqueda = busqueda.trim(); it.video = null; this.resolver(it); this.cambio(); } }
+  // ✎ corregir: busca lo que escribiste (deja de usar la canción del repertorio que había reconocido) y lo recuerda
+  editar(id, busqueda) {
+    const it = this.items.find(x => x.id === id); busqueda = busqueda.trim();
+    if (!it || !busqueda) return;
+    // se recuerda por el mensaje; por la búsqueda solo si no era del repertorio (si no, "RONISCH - Julieta" quedaría cambiada para todos)
+    this.emit('correccion', { original: it.original, busqueda: it.repertorio ? '' : it.busqueda, nueva: busqueda });
+    it.busqueda = busqueda; it.video = null; it.repertorio = null; it.versiones = []; it.altYT = null; it.forzarYT = false;
+    this.resolver(it); this.cambio();
+  }
   vaciar() { this.items = []; this.cambio(); }
 
   // saca el siguiente listo para sonar
@@ -248,7 +281,11 @@ export class Cola extends EventEmitter {
     if (i < 0 || it.estado !== 'lista') return null;
     this.items.splice(i, 1);
     this.actual = it;
-    this.historial.push({ videoId: it.video.id, titulo: it.video.titulo, nombre: it.nombre, t: Date.now() });
+    this.historial.push({ videoId: it.video.id, titulo: it.video.titulo, nombre: it.nombre, t: Date.now(), relleno: !!it.relleno });
+    if (!it.relleno) {
+      const c = this.conteo[it.video.id] ||= { n: 0 };
+      c.n++; c.video = { id: it.video.id, titulo: it.video.titulo, duracion: it.video.duracion || 0, ...(it.video.ruta ? { ruta: it.video.ruta } : {}) };
+    }
     this.cambio();
     return it;
   }

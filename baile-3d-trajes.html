@@ -3379,7 +3379,7 @@ function onGift(d) {
 }
 function onLike(d) {
   const uid = (d.uniqueId || d.userId || '').toString().toLowerCase(); if (!uid) return;
-  DAY.act = Date.now();
+  rollDay();
   let p = people.get(uid);
   if (p && p.name === p.uid && d.nickname && d.nickname.toLowerCase() !== uid) { p.name = String(d.nickname).slice(0, 13); if (p.d) { p.d.name = p.name; p.d.nameW = 0; } (DAY.names = DAY.names || {})[uid] = d.nickname; }
   if (!p) { if (!CFG.guests && !isFan(uid)) return; p = getOrSpawn(uid, d.nickname || uid, d.profilePictureUrl || '', isFan(uid) ? 2 : 1); if (!p) return; addEnergy(p, capOf(p)); p.lastTap = nowS(); return; }

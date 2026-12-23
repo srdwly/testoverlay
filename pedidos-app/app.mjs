@@ -328,8 +328,21 @@ wss = new WebSocketServer({ server });
 wss.on('error', () => {});   // el error de puerto ocupado ya lo avisa el servidor
 emisor.wss = wss;
 wss.on('connection', (ws, req) => {
-  // solo páginas abiertas en esta PC
   const origen = req.headers.origin || '';
+  // las luces de la pista de baile (baile-3d-trajes.html) se conectan con ?luces=1, desde esta PC o desde el sitio de los overlays:
+  // solo reciben qué suena, por dónde va y sus golpes. No ven el chat ni la cola y no pueden mandar nada a la app
+  if (new URL(req.url, 'http://x').searchParams.get('luces') === '1') {
+    if (origen && !ORIGEN_LUCES.test(origen)) { ws.close(); return; }
+    ws.luces = true;
+    ws.on('message', raw => {
+      let a; try { a = JSON.parse(raw); } catch (e) { return; }
+      const v = cola.actual && cola.actual.video;
+      if (a && a.a === 'ritmo' && v && a.id === v.id) ws.send(JSON.stringify({ ritmoDe: v.id, ritmo: ritmo.de(v.id) || null }));   // solo la canción que suena
+    });
+    ws.send(JSON.stringify(estadoLuces()));
+    return;
+  }
+  // el panel y los demás overlays: solo páginas abiertas en esta PC
   if (origen && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origen)) { ws.close(); return; }
   ws.on('message', raw => {
     let a; try { a = JSON.parse(raw); } catch (e) { return; }
@@ -340,6 +353,11 @@ wss.on('connection', (ws, req) => {
   ws.send(JSON.stringify(estado()));
 });
 
+const ORIGEN_LUCES = /^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|https:\/\/srdwly\.github\.io)$/;
+function estadoLuces() {
+  const { actual: a, pausado } = estado();
+  return { actual: a ? { video: a.video ? { id: a.video.id } : null, manual: !!a.manual, pos: a.pos, ritmo: a.ritmo } : null, pausado };
+}
 function estado() {
   const a = cola.actual;
   return {
@@ -358,7 +376,8 @@ function difundir() {
   difT = setTimeout(() => {
     difT = null;
     const s = JSON.stringify(estado());
-    for (const c of wss.clients) if (c.readyState === 1) c.send(s);
+    let luces = null;
+    for (const c of wss.clients) if (c.readyState === 1) c.send(c.luces ? (luces ||= JSON.stringify(estadoLuces())) : s);
   }, 80);
 }
 setInterval(difundir, 1000);

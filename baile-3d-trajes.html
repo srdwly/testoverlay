@@ -14,6 +14,8 @@
        El dueño también puede con !disco !cumbia !rock !balada !folklore !caporales !alternativo (también !grunge !goth !y2k) !normal
      · Los que todavía no regalaron ni mandaron Quiéreme van con ropa gris, como antes.
      · Bandana, lentes y sombrero por nivel se ven con ropa moderna; con traje típico queda el tocado del traje.
+     · Luces de pista (la animación "brasas"): siguen el bombo, la caja y los fills de la canción de la app de pedidos, iluminan a los muñecos y
+       ellos bailan al tempo de esa canción. Sin canción, luces suaves al paso de los muñecos. ?luces=0 las quita · ?luces=musica solo con canción · ?compas=0 tempo fijo
    NO usar junto con baile-3d.html: comparten los datos guardados.
    Se arma con un programa a partir de baile-3d.html y armario.html.
 
@@ -48,7 +50,7 @@
   body.fondo { background: linear-gradient(#36475a, #161c24); }
   #stage { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 0 0; }
   #degrade { position: absolute; left: 0; bottom: 0; width: 1080px; pointer-events: none; }
-  #gl, #ui { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+  #gl, #ui, #luces { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
   #panel { position: absolute; left: 16px; top: 16px; display: flex; flex-wrap: wrap; gap: 10px; max-width: 1040px; z-index: 5; }
   #panel button { font: 700 24px system-ui, Arial; padding: 10px 16px; border-radius: 14px; border: 0; background: rgba(20,20,30,.75); color: #fff; cursor: pointer; }
   #panel button.on, #panel button:hover { background: #e3122b; }
@@ -58,7 +60,7 @@
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" } }</script>
 </head>
 <body>
-<div id="stage"><div id="degrade"></div><canvas id="gl"></canvas><canvas id="ui"></canvas><div id="panel"></div></div>
+<div id="stage"><div id="degrade"></div><canvas id="luces"></canvas><canvas id="gl"></canvas><canvas id="ui"></canvas><div id="panel"></div></div>
 <script type="module">
 import * as THREE from 'three';
 
@@ -1538,7 +1540,7 @@ void main(){ vec2 uv=vQ*.5+.5; float u=uv.x,v=uv.y, g=0.,k=0.,s=1.; vec2 cel=vec
 const FS_PLANO = `in vec3 vP; flat in vec3 vA; out vec4 o; uniform int uPaso; void main(){ o=uPaso==2?vec4(0.,0.,0.,.42):vec4(vA,1.); }`;
 const FS_CUERPO = `
 in vec3 vP,vN; in vec4 vL; in vec3 vUV; flat in ivec2 vI; flat in vec3 vA,vB; flat in vec4 vF; out vec4 o;
-uniform highp sampler2DArray uBor; uniform vec3 uOjo,uLuz,uAro1,uAro2; uniform float uT,uPulso,uSom;
+uniform highp sampler2DArray uBor; uniform vec3 uOjo,uLuz,uAro1,uAro2; uniform float uT,uPulso,uSom; uniform vec3 uFocI,uFocD,uPiso; uniform float uAncho;
 float bor(float d){ float w=max(fwidth(d),1e-4); return 1.-smoothstep(-w,w,d); }
 float ori(float d,float w){ return bor(abs(d)-w); }
 vec3 vivo(int k){ return k==0?vec3(.93,.1,.42):k==1?vec3(1.,.5,.08):k==2?vec3(.1,.62,.36):k==3?vec3(1.,.8,.16):k==4?vec3(.12,.62,.8):k==5?vec3(.5,.18,.68):vec3(.86,.1,.16); }
@@ -1606,6 +1608,8 @@ void main(){
   if(vF.z>1.5){ float ap=m>=65&&m<68?1.-max(t.g,bg):1.; vec3 c0=c; float tw=sin(t.a*40.+uT*2.4+vP.x*11.+R.y*9.+R.x*6.); c=c*(.82+.3*tw)+mix(vec3(1.),col,.35)*(.75*smoothstep(.72,.98,tw)+.3*smoothstep(.75,.95,rs)); c=mix(c0,c,.25+.75*ap); }   // lentejuelas
   else c+=vF.z*vec3(.55,.52,.5)*smoothstep(.88,.95,rs);
   float ar=1.-nv; ar=ar*ar*sqrt(ar); c+=(N.x>0.?uAro1:uAro2)*ar*(.35+.65*smoothstep(-.3,.5,N.y+.25))*(.75+.35*uPulso);
+  float fx=vP.x/uAncho*.5+.5; vec3 fo=uFocI*smoothstep(.34,.5,dot(N,vec3(-.9,.05,.43)))*mix(1.,.35,clamp(fx,0.,1.))+uFocD*smoothstep(.34,.5,dot(N,vec3(.9,.05,.43)))*mix(.35,1.,clamp(fx,0.,1.));   // reflectores: pintan el costado que miran, más cerca más fuerte
+  c+=(c*.75+.16)*fo+(c*.5+.05)*uPiso*exp(-max(vP.y,0.)*2.2);
   o=vec4(c*vL.w,1.);
 }`;
 
@@ -1912,7 +1916,7 @@ function mover(d, S, p, dt, b, t) { const R = huesos(d, S, p); if (dt > 0) secun
   for (let k = 0; k < 2; k++) DAT.set([...add(R.P, mv(R.pelR, [k ? -HPW : HPW, 0, 0])), k ? d.cp : d.c[2]], (d.fila * TW + 59 + k) * 4); d.S = R; }
 let GRUPOS = [];
 function ordenar(L) { GRUPOS = []; const m = new Map(); for (const d of L) m.has(d.clave) ? m.get(d.clave).push(d) : m.set(d.clave, [d]); let f = 0; for (const q of m.values()) { GRUPOS.push({ o: q[0].o, f0: f, n: q.length }); for (const d of q) d.fila = f++; } return f; }   // los que llevan lo mismo se dibujan juntos
-const LUZ = norm([-0.45, 0.95, 0.72]), VPM = new THREE.Matrix4(), ESC = new THREE.Matrix4().makeScale(KM, KM, KM), AR1 = [1, 0.62, 0.3], AR2 = [1, 0.35, 0.5]; let filas = 0, DET = 0.6;
+const LUZ = norm([-0.45, 0.95, 0.72]), VPM = new THREE.Matrix4(), ESC = new THREE.Matrix4().makeScale(KM, KM, KM), AR1 = [1, 0.62, 0.3], AR2 = [1, 0.35, 0.5], FOCO = { izq: [0, 0, 0], der: [0, 0, 0], piso: [0, 0, 0], ancho: 6 }; let filas = 0, DET = 0.6;
 const gancho = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3)), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); gancho.frustumCulled = false; gancho.renderOrder = 5; scene.add(gancho);
 const vista = new THREE.Vector4(); let pulso = 0, reloj = 0, dibujos = 0, tris = 0;
 gancho.onBeforeRender = (r, sc, c) => { if (!filas) return; r.getCurrentViewport(vista); dibujos = tris = 0;
@@ -1923,7 +1927,7 @@ gancho.onBeforeRender = (r, sc, c) => { if (!filas) return; r.getCurrentViewport
   gl.cullFace(gl.BACK); pasada(pC, 0, ojo, lin); gl.cullFace(gl.FRONT); pasada(pL, 1, ojo, lin); gl.bindVertexArray(null);
   const corte = r.getScissorTest(); r.resetState(); r.state.viewport(vista); if (corte) { r.state.setScissorTest(true); r.state.scissor(vista); } };
 function pasada(P, k, ojo, lin) { gl.useProgram(P.p); const u = P.u; gl.uniform1i(u.uD, 0); gl.uniformMatrix4fv(u.uVP, false, VPM.elements); gl.uniform3fv(u.uLuz, LUZ); gl.uniform1f(u.uLinea, lin); gl.uniform1i(u.uPaso, k);
-  if (k === 0) { gl.uniform1i(u.uBor, 1); gl.uniform3fv(u.uOjo, ojo); gl.uniform1f(u.uT, reloj); gl.uniform1f(u.uPulso, pulso); gl.uniform3fv(u.uAro1, AR1); gl.uniform3fv(u.uAro2, AR2); }
+  if (k === 0) { gl.uniform1i(u.uBor, 1); gl.uniform3fv(u.uOjo, ojo); gl.uniform1f(u.uT, reloj); gl.uniform1f(u.uPulso, pulso); gl.uniform3fv(u.uAro1, AR1); gl.uniform3fv(u.uAro2, AR2); gl.uniform3fv(u.uFocI, FOCO.izq); gl.uniform3fv(u.uFocD, FOCO.der); gl.uniform3fv(u.uPiso, FOCO.piso); gl.uniform1f(u.uAncho, FOCO.ancho); }
   for (const { o, f0, n } of GRUPOS) { const m = ropa(o, DET), c = k ? m.n0 : m.n; if (!k) gl.uniform1f(u.uSom, CABEZA[o.cab].plano ? 1 : 0); gl.uniform1i(u.uFila, f0); gl.bindVertexArray(m.va); gl.drawElementsInstanced(gl.TRIANGLES, c, gl.UNSIGNED_SHORT, 0, n); dibujos++; tris += c / 3 * n; } }
 /* ── pasos del armario, en el formato de esta pista ── */
 function aPista(q) { const o = base(), e = a => a.map(v => v * KM); return Object.assign(o, { mx: q.x * KM, mz: q.z * KM, yaw: q.yaw, px: q.px * KM, py: (HIP + q.py) * KM - STAND, pz: q.pz * KM, hipYaw: q.hy, hipRoll: q.hr, lean: q.lean, roll: q.roll, twist: q.tw - q.hy, nod: q.nod, turn: q.turn, tilt: q.tilt, hL: e(q.hL), hR: e(q.hR), pL: q.cL.slice(), pR: q.cR.slice(), fL: e(q.fL), fR: e(q.fR), ab: q.ab, gesto: q.gesto }); }
@@ -1940,7 +1944,7 @@ function deFabrica(uid, tipico, eli = {}) {                          // al azar 
   return o; }
 function ropaDe(uid, eli, est, i) { eli = eli || {}; let o = (eli.c && deCodigo(eli.c)) || deFabrica(uid, true, eli); if (est && est !== 'base' && TEMA[est]) o = TEMA[est](o.traje ? deFabrica(uid, false, { m: o.m }) : o, i); return { ...o, guitarra: false }; }
 renderer.resetState();
-return { KM, NF, DAT, nuevo, pintar, mover, ordenar: L => { filas = ordenar(L); }, pulso: (p, t) => { pulso = p; reloj = t; }, paso: pasoDe, ropaDe, deCodigo, ropa: o => ropa(o, DET), sube: o => (CABEZA[o.cab].sube || 0), PASOS, MOD, FOLK, NOMPASO, ESTILOS, TIPICOS, K, TRAJE, ponerTraje, claveRopa, cuenta: () => [dibujos, tris], AR1, AR2, dado };
+return { FOCO, KM, NF, DAT, nuevo, pintar, mover, ordenar: L => { filas = ordenar(L); }, pulso: (p, t) => { pulso = p; reloj = t; }, paso: pasoDe, ropaDe, deCodigo, ropa: o => ropa(o, DET), sube: o => (CABEZA[o.cab].sube || 0), PASOS, MOD, FOLK, NOMPASO, ESTILOS, TIPICOS, K, TRAJE, ponerTraje, claveRopa, cuenta: () => [dibujos, tris], AR1, AR2, dado };
 })();
 
 const _hsl = new THREE.Color(); const CODKEY = 'baile3d_ropa_v1'; let CODIGOS = {}; try { CODIGOS = JSON.parse(localStorage.getItem(CODKEY) || '{}') || {}; } catch (e) {}
@@ -2263,6 +2267,93 @@ const dancers = [];
 let cam, cells = [];
 let t0 = performance.now() / 1000;
 const beatNow = () => (performance.now() / 1000 - t0) * BPS;
+function ponerBPM(nb) { const cb = beatNow(); BPM = nb; BPS = nb / 60; t0 = performance.now() / 1000 - cb / BPS; }
+/* ════════════════ LUCES DE PISTA (Brasas) ════════════════
+   La animación "brasas" integrada: luz en la base, partículas, dos reflectores y confeti DETRÁS de los muñecos,
+   y además esas luces los iluminan (costado izquierdo = bombo, costado derecho = caja y toms del patrón).
+     · Suena una canción de la app de pedidos: sigue su bombo, caja y fills, y los muñecos bailan a SU tempo.
+     · No suena nada de la app (o la tocas tú): luces suaves al paso de los muñecos.
+     ?luces=0 sin luces · ?luces=musica solo cuando suena una canción de la app · ?compas=0 los muñecos no cambian de tempo
+     ?app=localhost:8787 dónde está la app de pedidos (0 = no conectarse) · ?retraso=150 ms · ?fuerza=1 · ?ciclo=24 s por vuelta de color
+     ?velocidad=1 partículas · ?reflectores=0 · ?color=brasa rojo y dorado
+   No usar junto con brasas.html: serían las mismas luces dos veces. */
+const LUCES = (() => {
+  const MODO = Q.get('luces') || '1', ON = MODO !== '0' && !GAL, SOLO = MODO === 'musica', APP = Q.get('app') || 'localhost:8787';
+  const RETRASO = num('retraso', 150) / 1000, FUERZA = num('fuerza', 1), CICLO = num('ciclo', 24) || 24, VEL = num('velocidad', 1), BRASA = Q.get('color') === 'brasa', REFL = Q.get('reflectores') !== '0', COMPAS = Q.get('compas') !== '0';
+  const CAL = 0.5, cv = document.getElementById('luces'), g = cv.getContext('2d'); if (ON) { cv.width = W * CAL; cv.height = H * CAL; g.setTransform(CAL, 0, 0, CAL, 0, 0); } else cv.style.display = 'none';
+  const foco = { izq: [0, 0, 0], der: [0, 0, 0], piso: [0, 0, 0] }, _c = new THREE.Color();
+  let HUE = 0, R = null, idR = null, pedido = 0, base = 0, baseT = 0, corriendo = false, ws = null, nMus = 0, nPista = 0, vacio = true, fijo = null, bpmLibre = null, K = null, manual = false;
+  const ahora = () => fijo !== null ? fijo : corriendo ? base + (performance.now() - baseT) / 1000 : base;
+  const tono = k => BRASA ? (k ? 42 : 354) : (HUE + (k ? 50 : 0)) % 360, col = (k, a = 1, l = 60) => `hsla(${tono(k)},100%,${l}%,${a})`;
+  function rgb(k, f, out) { _c.setHSL(tono(k) / 360, 1, 0.6, THREE.SRGBColorSpace); out[0] = _c.r * f; out[1] = _c.g * f; out[2] = _c.b * f; }
+  /* ── datos de la canción ── */
+  const desde = (l, t) => { let a = 0, b = l.length; while (a < b) { const m = (a + b) >> 1; if (l[m] < t) a = m + 1; else b = m; } return a; };
+  function env(l, t, tau) { let v = 0; for (let i = desde(l, t - tau * 6); i < l.length && l[i] <= t; i++) v += Math.exp(-(t - l[i]) / tau); return Math.min(v, 1); }
+  function energia(t) { const e = R && R.energia; if (!e || e.length < 2) return 0.3; const x = t * R.fps, i = clamp(Math.floor(x), 0, e.length - 2), f = clamp(x - i, 0, 1); return e[i] * (1 - f) + e[i + 1] * f; }
+  const azar = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  // Tempo de la canción a partir de sus golpes reales: el período en el que bombo y caja caen siempre en el mismo lugar del tiempo,
+  // y en qué punto del tiempo cae el bombo en cada momento (así aguanta canciones grabadas sin metrónomo).
+  function compas(d) {
+    const G = [...d.bombo.map(t => [t, 1]), ...(d.caja || []).map(t => [t, 0.5])].sort((a, b) => a[0] - b[0]); if (d.bombo.length < 16) return null;
+    const fin = G[G.length - 1][0], vent = []; for (let a = 0; a < fin; a += 6) { const v = G.filter(q => q[0] >= a && q[0] < a + 9); if (v.length >= 6) vent.push(v); } if (!vent.length) return null;
+    let mejor = null; for (let bpm = 76; bpm <= 152; bpm += 0.25) { const w = TAU * bpm / 60; let s = 0; for (const v of vent) { let x = 0, y = 0, n = 0; for (const [t, p] of v) { x += p * Math.cos(w * t); y += p * Math.sin(w * t); n += p; } s += Math.hypot(x, y) / n; }
+      s /= vent.length; const q = s * Math.exp(-0.5 * (Math.log2(bpm / 104) / 0.6) ** 2); if (!mejor || q > mejor.q) mejor = { bpm, s, q }; }
+    if (mejor.s < 0.5) return null;                       // ritmo muy irregular: mejor seguir al tempo de siempre
+    const w = TAU * mejor.bpm / 60, F = []; let ant = null; const N = Math.ceil(d.dur || fin) + 2;
+    for (let c = 0; c <= N; c++) { let x = 0, y = 0, n = 0; for (let i = desde(d.bombo, c - 9); i < d.bombo.length && d.bombo[i] < c + 9; i++) { const t = d.bombo[i], p = Math.exp(-0.5 * ((t - c) / 3.5) ** 2); x += p * Math.cos(w * t); y += p * Math.sin(w * t); n += p; }
+      let f = n > 1.2 && Math.hypot(x, y) / n > 0.35 ? Math.atan2(y, x) / TAU : null; if (f !== null && ant !== null) f += Math.round(ant - f); if (f === null) f = ant; else ant = f; F.push(f); }
+    const pri = F.find(f => f !== null); if (pri === undefined) return null; for (let i = 0; i < F.length && F[i] === null; i++) F[i] = pri;
+    return { bpm: mejor.bpm, seguro: mejor.s, tiempo: t => { const x = clamp(t, 0, F.length - 1.001), i = Math.floor(x); return t * mejor.bpm / 60 - lerp(F[i], F[i + 1], x - i); } };
+  }
+  function poner(d) { R = d; d.derecho = [...(d.caja || []), ...(d.tom || [])].sort((a, b) => a - b); d.fills = d.fills || []; d.compas = compas(d); K = null; manual = false;
+    if (COMPAS && d.compas) { if (bpmLibre === null) bpmLibre = BPM; ponerBPM(d.compas.bpm); } }
+  function quitar() { R = null; idR = null; K = null; if (bpmLibre !== null) { ponerBPM(bpmLibre); bpmLibre = null; } }
+  // cuánto adelantar o atrasar el reloj de los muñecos para que su paso caiga en el bombo (de a poco, sin saltos)
+  function corregir(b, dt) { if (!R || !R.compas || !COMPAS || manual || (!corriendo && fijo === null)) return 0; const q = R.compas.tiempo(ahora()); if (K === null || Math.abs(q + K - b) > 1.5) K = Math.round(b - q);
+    const e = q + K - b, m = BPS * 0.12 * dt; return clamp(e * Math.min(1, dt * 2), -m, m); }
+  /* ── app de pedidos ── */
+  function recibir(s) { const a = s.actual, ok = a && a.video && !a.manual; if (!ok) { corriendo = false; if (idR) quitar(); return; }
+    if (a.video.id !== idR) { quitar(); idR = a.video.id; pedido = 0; baseT = 0; }
+    if (!R && a.ritmo === 'listo' && Date.now() - pedido > 4000 && ws) { pedido = Date.now(); ws.send(JSON.stringify({ a: 'ritmo', id: idR })); }
+    const pos = a.pos - RETRASO, t = ahora(); corriendo = !s.pausado; base = !baseT || Math.abs(pos - t) > 0.25 ? pos : t + (pos - t) * 0.3; baseT = performance.now(); }
+  function conectar() { let w; try { w = new WebSocket('ws://' + APP + '/?luces=1'); } catch (e) { return; }
+    w.onopen = () => { ws = w; }; w.onmessage = e => { if (typeof e.data !== 'string') return; try { const m = JSON.parse(e.data); if (m.ritmoDe) { if (m.ritmoDe === idR && m.ritmo && m.ritmo.bombo) poner(m.ritmo); } else recibir(m); } catch (er) {} };
+    w.onclose = () => { ws = null; corriendo = false; if (idR) quitar(); setTimeout(conectar, 8000); }; }
+  if (ON && APP !== '0' && Q.get('captura') !== '1') conectar();
+  /* ── dibujo ── */
+  const mancha = (x, y, rx, ry, k, a) => { g.save(); g.translate(x, y); g.scale(1, ry / rx); const q = g.createRadialGradient(0, 0, 0, 0, 0, rx); q.addColorStop(0, col(k, a, 62)); q.addColorStop(0.55, col(k, a * 0.45, 58)); q.addColorStop(1, col(k, 0)); g.fillStyle = q; g.fillRect(-rx, -rx, rx * 2, rx * 2); g.restore(); };
+  function reflector(x, lado, k, nivel) { const y = H - 44, ang = -PI / 2 + lado * 1.2, largo = 980, ab = 0.2, c = lado > 0 ? 0 : 1; g.save(); g.globalCompositeOperation = 'lighter';
+    if (k > 0.02) { const q = g.createRadialGradient(x, y, 10, x, y, largo); q.addColorStop(0, col(c, 0.55 * k, 65)); q.addColorStop(0.6, col(c, 0.15 * k)); q.addColorStop(1, col(0, 0)); g.fillStyle = q; g.beginPath(); g.moveTo(x, y); for (const s of [-ab, ab]) g.lineTo(x + Math.cos(ang + s) * largo, y + Math.sin(ang + s) * largo); g.closePath(); g.fill(); }
+    g.restore(); g.save(); g.globalAlpha = nivel; g.translate(x, y); g.rotate(ang + PI / 2); g.scale(0.85, 0.85); g.fillStyle = '#15151b'; g.strokeStyle = '#3a3a46'; g.lineWidth = 4; g.beginPath(); g.roundRect(-34, -10, 68, 58, 10); g.fill(); g.stroke();
+    if (k > 0.05) { const q = g.createRadialGradient(0, -10, 4, 0, -10, 60); q.addColorStop(0, col(c, 0.6 * k, 70)); q.addColorStop(1, col(c, 0)); g.fillStyle = q; g.fillRect(-60, -70, 120, 120); }
+    g.fillStyle = k > 0.05 ? col(c, 0.35 + 0.65 * k, 55 + 30 * k) : '#2a2a33'; g.beginPath(); g.ellipse(0, -10, 28, 10, 0, 0, 7); g.fill(); g.restore(); }
+  function apagar() { for (const k in foco) foco[k].fill(0); if (!vacio) { g.clearRect(0, 0, W, H); vacio = true; } }
+  function cuadro(b, dt, hayGente) {
+    if (!ON) return; const suena = !!idR && (corriendo || fijo !== null), paso = dt / 2;
+    nMus = clamp(nMus + (suena ? paso : -paso), 0, 1); nPista = clamp(nPista + (!SOLO && !suena && hayGente ? paso : -paso), 0, 1); const nivel = Math.max(nMus, nPista * 0.7); if (nivel < 0.01) return apagar();
+    vacio = false; const t = suena || nMus > nPista ? ahora() : b / BPS, conR = R && nMus > 0.01, e = (conR ? energia(t) : 0.3) * nivel * FUERZA, libre = nMus < 0.01;
+    const golpe = (l, par) => conR ? env(l, t, 0.18) * nMus : libre ? Math.exp(-(((b + par) % 2 + 2) % 2) / BPS / 0.2) * nivel * 0.8 : 0;
+    const kI = Math.min(1, golpe(conR && R.bombo, 0) * FUERZA), kD = Math.min(1, golpe(conR && R.derecho, 1) * FUERZA); HUE = ((fijo !== null ? fijo : performance.now() / 1000) / CICLO * 360) % 360;
+    g.clearRect(0, 0, W, H); g.globalAlpha = 1;
+    // luz de la base: sube con el volumen y late con el bombo
+    const h = 200 + 480 * e + 110 * kI; let q = g.createLinearGradient(0, H, 0, H - h); q.addColorStop(0, col(0, Math.min(0.7, (0.36 + 0.3 * kI) * nivel), 50)); q.addColorStop(0.5, col(1, 0.16 * nivel)); q.addColorStop(1, col(1, 0)); g.fillStyle = q; g.fillRect(0, H - h, W, h);
+    // partículas que suben despacio: siempre las mismas, el volumen de los últimos 2 s decide cuántas se ven
+    let len = 0; for (let j = 0; j < 8; j++) len += (conR ? energia(Math.max(0, t - j * 0.3)) : 0.3) / 8; const vis = 25 + 130 * len * nivel * FUERZA, tp = (fijo !== null ? fijo : performance.now() / 1000);
+    for (let i = 0; i < 160; i++) { const op = clamp(vis - i, 0, 1); if (op <= 0) break; const r = azar(i * 97 + 1), v = (0.035 + r() * 0.03) * VEL, ph = (tp * v + r()) % 1, x = r() * W + Math.sin(tp * 0.35 + i) * 18 * ph, y = H - ph * H * 0.9, c = r() < 0.4 ? 1 : 0, tam = 2 + r() * 4;
+      g.globalAlpha = Math.min(1, ph * 8) * (1 - ph) * (0.5 + 0.5 * r()) * nivel * op; g.fillStyle = col(c, 1, 65); g.beginPath(); g.arc(x, y, tam * (1 - ph * 0.6), 0, 7); g.fill(); }
+    g.globalAlpha = 1;
+    if (conR) {
+      for (let k = desde(R.caja, t - 0.5); k < R.caja.length && R.caja[k] <= t; k++) { const d = t - R.caja[k], a = (1 - d / 0.5) * nMus; q = g.createLinearGradient(0, H, 0, H - 500); q.addColorStop(0, col(0, 0.4 * a)); q.addColorStop(1, col(0, 0)); g.fillStyle = q; g.fillRect(0, H - 500, W, 500); }   // caja: ola
+      for (const fl of R.fills) { if (t < fl[0] || t > fl[fl.length - 1] + 2.2) continue; fl.forEach((tg, k) => { const d = t - tg; if (d < 0 || d > 2.2) return; const r = azar(Math.floor(tg * 1000) + 9), x0 = fl.length > 1 ? W * (0.15 + 0.7 * k / (fl.length - 1)) : W / 2;   // fill: confeti
+        for (let i = 0; i < 45; i++) { const a = -PI / 2 + (r() - 0.5) * 0.9, v = 700 + r() * 800; g.globalAlpha = Math.max(0, 1 - d / 2.2) * nMus; g.fillStyle = col(r() < 0.5 ? 1 : 0, 1, 65); g.beginPath(); g.arc(x0 + Math.cos(a) * v * d, H + Math.sin(a) * v * d + 480 * d * d, 3 + r() * 5, 0, 7); g.fill(); } }); }
+      g.globalAlpha = 1; }
+    if (REFL) { g.globalCompositeOperation = 'lighter'; const s = Math.sin(tp * 0.45) * 110; mancha(W * 0.33 + s, H - 42, 270, 46, 0, 0.12 * nivel + 0.55 * kI); mancha(W * 0.67 - s, H - 42, 270, 46, 1, 0.12 * nivel + 0.55 * kD); g.globalCompositeOperation = 'source-over';   // charcos de luz en el piso
+      reflector(44, 1, kI, nivel); reflector(W - 44, -1, kD, nivel); }
+    rgb(0, REFL ? kI : 0, foco.izq); rgb(1, REFL ? kD : 0, foco.der); rgb(0, (0.35 + 0.65 * kI) * nivel * Math.min(1, 0.5 + e), foco.piso);
+  }
+  return { cuadro, corregir, recibir, foco, viva: () => ON && (nMus > 0.01 || nPista > 0.01 || (!!idR && corriendo)), soltarCompas: () => { if (bpmLibre !== null) { manual = true; bpmLibre = null; } }, prueba: { poner: (d, id = 'x') => { idR = id; poner(d); }, tiempo: t => { fijo = t; }, quitar, compas, get R() { return R; }, get nivel() { return [nMus, nPista]; }, ahora, desfase: b => { const q = R && R.compas ? R.compas.tiempo(ahora()) - b : NaN; return q - Math.round(q); } } };
+})();
+Object.assign(MU.FOCO, LUCES.foco); let luzB = null;
 const LVL_DEMO = LVM.max === 15 ? [15, 10, 7, 4, 13, 2, 8, 11] : [10, 7, 5, 3, 9, 2, 6, 4];
 const OVL = true, LIVE = true, FRONT_Z = 0.45;          // lo más adelante que llega algo en el piso (regalos)
 
@@ -2284,7 +2375,7 @@ if (GAL) {
   const N = clamp(Math.round(num('max', 13)), 1, 16), gap = Math.min(1.75, 13.3 / Math.max(1, N - 1)), lv = Q.get('nivel');
   for (let i = 0; i < N; i++) dancers.push(new Dancer(i, V((i - (N - 1) / 2) * gap, 0, (i % 2) * -0.6), lv ? num('nivel', 1) : LVL_DEMO[i]));
   if (OVL) dancers.forEach(d => { d.slotX = d.origin.x; d.grp.visible = false; d.job = { k: 'fuera', b0: -99 }; });
-  const span = Math.max(4.5, N * gap + 1), D = span / 2 / (Math.tan(11 * PI / 180) * (W / H)) / num('escala', 1), cy = num('altura', 3);
+  const span = Math.max(4.5, N * gap + 1); MU.FOCO.ancho = span / 2 / MU.KM; const D = span / 2 / (Math.tan(11 * PI / 180) * (W / H)) / num('escala', 1), cy = num('altura', 3);
   cam = new THREE.PerspectiveCamera(22, W / H, 0.1, 400); cam.position.set(0, cy, D);
   let ly = D * 0.18; const target = -(num('piso', 1914) / 1920 * 2 - 1);      // el borde de adelante del piso pegado al borde de abajo de la pantalla (?piso= en px)
   for (let k = 0; k < 30; k++) { cam.lookAt(0, ly, 0); cam.updateMatrixWorld(); const v = V(0, 0, FRONT_Z).project(cam); ly += (v.y - target) * D * 0.2; }
@@ -2901,6 +2992,7 @@ function render(b) {
   // pista vacía (nadie bailando, sin regalos ni chispas): se dibuja UNA vez vacía y luego no se vuelve a dibujar
   // hasta que alguien entre (antes dibujaba la escena vacía 30 veces por segundo todo el live)
   const idle = OVL && !GAL && !gifts.length && !sparks.length && !dancers.some(d => d.grp.visible);
+  const luzDt = luzB === null ? 0 : clamp((b - luzB) / BPS, 0, 0.1); luzB = b; LUCES.cuadro(b, luzDt, OVL && dancers.some(d => d.grp.visible));
   if (idle && idleDrawn) return;
   idleDrawn = idle;
   MU.ordenar(dancers.filter(d => d.grp.visible).map(d => d.mu)); MU.pulso(Math.exp(-fr(b) * 5), b / BPS);
@@ -2913,7 +3005,7 @@ function render(b) {
 }
 // ?fps=30 (por defecto): dibuja como máximo 30 cuadros por segundo aunque OBS o la pantalla vayan a 60 (la mitad de trabajo). ?fps=60 para más fluido.
 const FPS = clamp(num('fps', 30), 10, 240), FMS = 1000 / FPS; let lastF = -1e9;
-function frame(now) { requestAnimationFrame(frame); if (now - lastF < FMS - 2) return; lastF = Math.max(lastF + FMS, now - FMS); render(beatNow()); diagTick(now); }
+function frame(now) { requestAnimationFrame(frame); if (now - lastF < FMS - 2) return; lastF = Math.max(lastF + FMS, now - FMS); t0 -= LUCES.corregir(beatNow(), FMS / 1000) / BPS; render(beatNow()); diagTick(now); }
 const DIAG = Q.get('diag') === '1', diagEl = DIAG ? Object.assign(document.body.appendChild(document.createElement('div')), { id: 'diag', style: 'position:fixed;left:8px;top:8px;z-index:9;font:700 22px system-ui;color:#fff;background:rgba(0,0,0,.6);padding:6px 10px;border-radius:8px' }) : null;
 let dN = 0, dT0 = 0, dMs = 0;
 function diagTick(now) { if (!DIAG) return; dN++; dMs += performance.now() - now; if (now - dT0 >= 1000) { const i = renderer.info.render;
@@ -3203,7 +3295,7 @@ function onChat(d) {
   const uid = (d.uniqueId || d.userId || '').toString().toLowerCase(), txt = (d.comment || '').trim(), low = txt.toLowerCase();
   if (txt.startsWith('!') && OWNERS.includes(uid)) {
     const m = low.match(/^!bpm\s+(\d{2,3})/);
-    if (m) { const nb = clamp(+m[1], 60, 200), cb = beatNow(); BPM = nb; BPS = nb / 60; t0 = performance.now() / 1000 - cb / BPS; return; }
+    if (m) { LUCES.soltarCompas(); ponerBPM(clamp(+m[1], 60, 200)); return; }
     const es = { normal: 'base', todo: 'base', caporal: 'caporales', bolivia: 'folklore', folclore: 'folklore', baladas: 'balada', cumbias: 'cumbia', grunge: 'alternativo', goth: 'alternativo', gotico: 'alternativo', 'gótico': 'alternativo', emo: 'alternativo', punk: 'alternativo', y2k: 'alternativo' }, em = low.match(/^!([\p{L}\d]+)$/u), en = em && (es[em[1]] || em[1]); if (en && MU.ESTILOS[en]) { ponerEstilo(en); return; }
     if (low === '!fiesta') { if (people.size) startFiesta(); return; }
     if (low === '!reiniciar') { DAY = { day: dayKey(Date.now()), act: Date.now(), coins: {}, v: 2 }; saveDay(); for (const p of [...people.values()]) { p.coins = 0; leave(p, true); } return; }
@@ -3297,7 +3389,7 @@ loadPista();
 setTimeout(() => { getBounds(); for (const p of people.values()) if (!p.d) bindDancer(p); }, 300);
 if (Q.get('demo') === '1') setInterval(demoTick, num('demoms', 1300)); else if (Q.get('test') !== '1' || Q.get('ws') === '1') connect();
 
-window.__s3d = { MU, ponerEstilo, CODIGOS, dancers, DANCE, ORDER, render, renderer, scene, gifts, people, handle, getBounds, quie: QUIE, seen: SEEN, checkQuie, anim: { startTrophy, startSit, startPair, startGiftPlay, startDuel, startWave, spawnGift, doSpecial, sitFloorPose, startCaporales, startSerenata, startRonda, startDeslizada, startBreak, startClimb, startRueda, startOla, startConga, startToss, startMoonwalk, startPareja, startTorre, curB: () => curB }, setDance: d => { fixed = d; choreo.dirty = true; } };
+window.__s3d = { LUCES, ponerBPM, get BPS() { return BPS; }, MU, ponerEstilo, CODIGOS, dancers, DANCE, ORDER, render, renderer, scene, gifts, people, handle, getBounds, quie: QUIE, seen: SEEN, checkQuie, anim: { startTrophy, startSit, startPair, startGiftPlay, startDuel, startWave, spawnGift, doSpecial, sitFloorPose, startCaporales, startSerenata, startRonda, startDeslizada, startBreak, startClimb, startRueda, startOla, startConga, startToss, startMoonwalk, startPareja, startTorre, curB: () => curB }, setDance: d => { fixed = d; choreo.dirty = true; } };
 </script>
 </body>
 </html>

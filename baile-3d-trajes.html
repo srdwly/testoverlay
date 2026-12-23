@@ -3153,6 +3153,12 @@ for (const k in FANS) if (!QUIE[k] && FANS[k] > Date.now()) QUIE[k] = { t: FANS[
 function saveQuie() { const n = Date.now(); for (const k in QUIE) if (!(n - QUIE[k].t < QWIN)) delete QUIE[k];
   if (!TESTING) try { localStorage.setItem(QKEY, JSON.stringify(QUIE)); } catch (e) {} }
 const isFan = uid => (FANS[uid] || 0) > Date.now() || (!!QUIE[uid] && Date.now() - QUIE[uid].t < QWIN);
+// CLUB DE FANS: TikTok no dice si alguien ya mandó su Quiéreme hoy, pero sí su nivel en el club (teamMemberLevel). Con ?club= (10) o más entra apenas participa; ?club=0 lo apaga.
+// El Quiéreme de las últimas 24 h manda: con la pista llena puede tomar el lugar de alguien que está solo por el club
+const CLUBKEY = 'baile3d_club_v1', CLUBMIN = num('club', 10); let CLUB = {}, clubT = null; try { if (!TESTING) CLUB = JSON.parse(localStorage.getItem(CLUBKEY) || '{}') || {}; } catch (e) {}
+const pasa = uid => isFan(uid) || (CLUBMIN > 0 && (CLUB[uid] || 0) >= CLUBMIN);
+function verClub(uid, d) { const n = d.teamMemberLevel; if (!uid || typeof n !== 'number' || (CLUB[uid] || 0) === n) return; delete CLUB[uid]; if (n > 0) CLUB[uid] = n;
+  if (!clubT) clubT = setTimeout(() => { clubT = null; const k = Object.keys(CLUB); for (const u of k.slice(0, Math.max(0, k.length - 3000))) delete CLUB[u]; if (!TESTING) try { localStorage.setItem(CLUBKEY, JSON.stringify(CLUB)); } catch (e) {} }, 3000); }
 const isVip = uid => (DAY.coins[uid] || 0) >= CFG.vipCoins;
 const isFanGift = (name, id) => CFG.fanGift ? String(name || '').toLowerCase() === CFG.fanGift.toLowerCase() : (/heart\s*me|qui[eé]reme/i.test(name || '') || +id === CFG.fanGiftId);
 const isFest = (name, id) => /\bfest\b/i.test(name || '') || CFG.fest.includes(String(name || '').toLowerCase()) || CFG.fest.includes(String(id));
@@ -3204,14 +3210,14 @@ function floatText(p, txt, col, big) {
   if (typeof txt === 'number') { const m = floats.find(f => f.p === p && f.sum && nowS() - f.t0 < 0.6); if (m) { m.sum += txt; m.txt = fmtE(m.sum); m.t0 = nowS(); return; } floats.push({ p, sum: txt, txt: fmtE(txt), col, t0: nowS(), life: 1.1 }); return; }
   floats.push({ p, txt, col, t0: nowS(), life: big ? 1.6 : 1.1, big }); }
 function setLvl(p, l) { const up = l > p.lvl && p.lvl >= 1; p.lvl = l; const d = p.d; if (!d) return;
-  d.setLevel(Math.max(1, l)); d.setLook(p.hue, l === 0 || (p.guest && !p.coins && !isFan(p.uid)));
+  d.setLevel(Math.max(1, l)); d.setLook(p.hue, l === 0 || (p.guest && !p.coins && !pasa(p.uid)));
   if (up && d.S) { floatText(p, '¡NIVEL ' + l + '!', '#ffd54a', true); for (let k = 0; k < 6; k++) spark(d.S.H.clone().add(V((Math.random() - 0.5) * 0.8, Math.random() * 0.6, 0)), 0xffd54a); } }
 function freeDancer() {                                    // el lugar libre más cerca del centro
   return dancers.filter(d => !d.person && d.job && d.job.k === 'fuera').sort((a, c) => Math.abs(a.slotX) - Math.abs(c.slotX))[0] || null; }
 function bindDancer(p) {
   const d = freeDancer(); if (!d) return false;
   const B = getBounds(); d.person = p; p.d = d; d.uid = p.uid; d.name = p.name; d.nameW = 0;
-  d.setLevel(Math.max(1, p.lvl)); d.setLook(p.hue, p.lvl === 0 || (p.guest && !p.coins && !isFan(p.uid)));
+  d.setLevel(Math.max(1, p.lvl)); d.setLook(p.hue, p.lvl === 0 || (p.guest && !p.coins && !pasa(p.uid)));
   const side = d.slotX < 0 ? -1 : 1; d.origin.set(side * (B.R + 0.7), 0, d.origin.z); d.resetPhysics(); d.grp.visible = true;
   d.chute = null; startWalk(d, curB, d.slotX, 'entrar'); return true;
 }
@@ -3244,7 +3250,7 @@ function releaseJob(d) { const j = d.job;
   if (j && j.g) { j.g.claimed = false; if (j.g.held === d) { j.g.held = null; j.g.v.set(0, 0, 0); } } }
 function getBounds() { if (!bounds) { const f = worldAt(1, -0.958); bounds = { R: f.x, L: -f.x, top: worldAt(0, 1).y }; } return bounds; }
 function makePerson(uid, name, pic) {
-  const fan = isFan(uid), coins = DAY.coins[uid] || 0;
+  const fan = pasa(uid), coins = DAY.coins[uid] || 0;
   return { uid, name: String(name || uid).slice(0, 13), nom: String(name || uid), pic: pic || '', guest: !fan, coins, energy: 0, cap: 0,
     lvl: Math.max(coins ? levelOf(coins) : fan ? 1 : 0, permExtra(uid)), hue: hueOf(uid), tiredAt: 0, leaving: false, lastEmoji: 0, lastTap: 0, d: null, forever: false };
 }
@@ -3257,7 +3263,7 @@ function getOrSpawn(uid, name, pic, prio) {
     else if (!p.d && isFan(uid) && !bindDancer(p) && addSlot()) bindDancer(p);           // esperaba lugar y mandó Quiéreme: entra YA
     return p; }
   const fan = isFan(uid);
-  if (CFG.needFan && !fan) return null;                                                   // sin Quiéreme no entra (sus monedas igual suman nivel)
+  if (CFG.needFan && !pasa(uid)) return null;                                                   // sin Quiéreme no entra (sus monedas igual suman nivel)
   if (onFloor().length >= dancers.length && !(fan && dancers.length < BASE_N + EXTRA)) {   // Quiéreme con lugar extra disponible: no saca a nadie
     const live = onFloor(), safe = x => !isVip(x.uid) && !isFan(x.uid);                  // a los de Quiéreme nunca se los saca
     const pool = live.filter(x => safe(x) && ((x.energy <= 0 && (prio >= 2 || x.guest)) || (prio >= 2 && x.guest)))
@@ -3271,7 +3277,7 @@ function getOrSpawn(uid, name, pic, prio) {
   return p;
 }
 function leave(p, fast) {
-  if (p.leaving || (isVip(p.uid) && !fast && isHere(p.uid) && (!CFG.needFan || isFan(p.uid)))) return; p.leaving = true; const d = p.d;
+  if (p.leaving || (isVip(p.uid) && !fast && isHere(p.uid) && (!CFG.needFan || pasa(p.uid)))) return; p.leaving = true; const d = p.d;
   if (!d) { people.delete(p.uid); return; }
   releaseJob(d); d.chute = null; if (d.origin.y > 0) d.origin.y = 0;
   const B = getBounds(), side = d.origin.x < 0 ? -1 : 1;
@@ -3302,9 +3308,9 @@ function brainUpdate(dt, b) {
   if (!fiesta && fixed === null && lastChoreo && tn - lastChoreo > 2) { lastChoreo = tn; choreo.dirty = true; } if (!lastChoreo) lastChoreo = tn;
   for (const p of [...people.values()]) {
     if (p.leaving) continue;
-    if (!isHere(p.uid) || (CFG.needFan && !isFan(p.uid))) { leave(p); continue; }            // sin actividad unos minutos (o se venció su Quiéreme): se va                                               // varios minutos sin actividad: se despide y se va
-    if (!p.guest && !isFan(p.uid)) { p.guest = true; }                                         // se acabaron sus 24 h de Quiéreme
-    p.forever = isFan(p.uid) || isVip(p.uid);
+    if (!isHere(p.uid) || (CFG.needFan && !pasa(p.uid))) { leave(p); continue; }            // sin actividad unos minutos (o se venció su Quiéreme): se va                                               // varios minutos sin actividad: se despide y se va
+    if (!p.guest && !pasa(p.uid)) { p.guest = true; }                                         // se acabaron sus 24 h de Quiéreme
+    p.forever = pasa(p.uid) || isVip(p.uid);
     if (p.forever) p.energy = Math.max(p.energy, capOf(p));
     else if (!fiesta) p.energy = Math.max(0, p.energy - dt);
     const d = p.d; if (!d) continue;
@@ -3326,8 +3332,8 @@ function onGiftCoins(uid, name, pic, coins, giftName, giftId) {
   rollDay(); DAY.coins[uid] = (DAY.coins[uid] || 0) + coins; (DAY.names = DAY.names || {})[uid] = name; saveDay(); addPerm(uid, name, coins);
   const p = getOrSpawn(uid, name, pic, 3); if (!p) return null; LUCES.seguir(p.d, coins >= 99);
   const wasGuest = p.guest; p.coins = DAY.coins[uid];
-  if (isFan(uid)) p.guest = false;
-  setLvl(p, Math.max(isFan(uid) ? 1 : 0, lvlFor(uid, p.coins)));
+  if (pasa(uid)) p.guest = false;
+  setLvl(p, Math.max(pasa(uid) ? 1 : 0, lvlFor(uid, p.coins)));
   if (wasGuest !== p.guest && p.d) p.d.setLook(p.hue, false);
   const fest = isFest(giftName, giftId) ? 2 : 1, fresh = p.energy <= 0 && !p.cap;
   const cap0 = capOf(p); p.cap = Math.min(CFG.energyMax, Math.max(cap0, CFG.giftCapMin, coins >= 10 ? coins * CFG.secPerCoin * fest : 0));
@@ -3471,6 +3477,7 @@ function elegirRopa(uid, low, nombre) { if (/^!(azar|(ropa\s+)?(azar|aleatori[ao
   const p = people.get(uid); if (p && p.d) { p.d.vestir(); p.d.rotUntil = 0; choreo.dirty = true; doSpecial(p, 'giro'); } return true; }
 function ponerEstilo(e) { ESTILO = e; guardarPinta(); for (const d of dancers) { d.vestir(); d.rotUntil = 0; d.hist = []; } choreo.dirty = true; }
 function handle(ev, d) { markSeen(ev, d);
+  if (ev === 'chat' || ev === 'like' || ev === 'member' || ev === 'gift') { const uid = (d.uniqueId || d.userId || '').toString().toLowerCase(); verClub(uid, d); if (uid && ev !== 'gift' && pasa(uid)) { const p = people.get(uid); if (!p || p.leaving) fanIn(uid, d.nickname, d.profilePictureUrl); } }   // entra al toque (antes esperaba la revisión de cada minuto)
   if (ev === 'gift') onGift(d); else if (ev === 'like') onLike(d); else if (ev === 'chat') onChat(d); else if (ev === 'member') onMember(d); }
 let ws = null, reTimer = null;
 function connect() {
@@ -3503,7 +3510,7 @@ function saveSeen() { const n = Date.now(); for (const k in SEEN) if (n - SEEN[k
 function fanIn(uid, name, pic) { const p = people.get(uid); if (p && !p.leaving && p.d) return p;
   const q = QUIE[uid] || {}, np = getOrSpawn(uid, name || q.name || (DAY.names && DAY.names[uid]) || uid, pic || q.pic || '', 2);
   if (np) { np.guest = false; addEnergy(np, capOf(np)); } return np; }
-function onMember(d) { const uid = (d.uniqueId || d.userId || '').toString().toLowerCase(); if (uid && isFan(uid)) fanIn(uid, d.nickname, d.profilePictureUrl); }   // volvió al live: entra
+function onMember(d) { const uid = (d.uniqueId || d.userId || '').toString().toLowerCase(); if (uid && pasa(uid)) fanIn(uid, d.nickname, d.profilePictureUrl); }   // volvió al live: entra
 function checkQuie() { saveQuie(); saveSeen();
   for (const uid in QUIE) { if (!isFan(uid)) continue; const p = people.get(uid);
     if (isHere(uid)) fanIn(uid);

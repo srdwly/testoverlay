@@ -7,7 +7,7 @@ import { execSync } from 'node:child_process';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const REPO = 'srdwly/testoverlay', RAMA = process.env.PEDIDOS_RAMA || 'main', CARPETA = 'pedidos-app/';
-const PROPIOS = /^(config\.json|estado-cola\.json|ajustes-tono\.json|repertorio-cache\.html|registros\/|node_modules\/)/;
+const PROPIOS = /^(config\.json|estado-cola\.json|ajustes-tono\.json|cuerpos\.json|repertorio-cache\.html|registros\/|node_modules\/)/;
 
 // La lista de archivos está en archivos.txt (así no depende de la API de GitHub)
 const base = `https://raw.githubusercontent.com/${REPO}/${RAMA}/${CARPETA}`;

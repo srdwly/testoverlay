@@ -1,6 +1,8 @@
 node_modules/
 config.json
 estado-cola.json
+cuerpos.json
+cuerpos.json.tmp
 registros/
 repertorio-cache.html
 ajustes-tono.json

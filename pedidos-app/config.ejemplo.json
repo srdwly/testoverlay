@@ -2,6 +2,8 @@
   "claveAnthropic": "",
   "detector": "ia",
   "modeloIA": "claude-haiku-5-5",
+  "cuerposIA": true,
+  "cuerposPorDia": 500,
   "loteSegundos": 10,
   "loteMaximo": 8,
   "catalogoLocal": [],

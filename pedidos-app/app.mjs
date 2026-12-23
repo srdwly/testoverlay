@@ -15,6 +15,7 @@ import { Repertorio, cargarRepertorio } from './lib/repertorio.mjs';
 import { Afinacion } from './lib/afinacion.mjs';
 import { Locales } from './lib/locales.mjs';
 import { Ritmo } from './lib/ritmo.mjs';
+import { Cuerpos } from './lib/cuerpos.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const ARCH_CFG = process.env.PEDIDOS_CONFIG || path.join(AQUI, 'config.json');
@@ -177,6 +178,7 @@ setInterval(() => afin.revisar([cola.actual, ...cola.items]), 2000);
 
 // Ritmo para el overlay de brasas (brasas.html): golpes y energía de cada pedido, analizados mientras espera
 const ritmo = new Ritmo(cfg, AQUI, aviso);
+const cuerpos = new Cuerpos(cfg, detector, path.join(AQUI, 'cuerpos.json'), aviso);   // muñeco de mujer o de hombre en la pista de baile
 ritmo.onCambio = () => difundir();
 ritmo.enMemoria = id => rep.enMemoria(id);      // reusa la canción precargada en vez de bajarla otra vez
 // estado del ritmo de cada versión de la cola (para el panel: 🔥 listo / ⏳ analizando)
@@ -328,8 +330,24 @@ wss = new WebSocketServer({ server });
 wss.on('error', () => {});   // el error de puerto ocupado ya lo avisa el servidor
 emisor.wss = wss;
 wss.on('connection', (ws, req) => {
-  // solo páginas abiertas en esta PC
   const origen = req.headers.origin || '';
+  // las luces de la pista de baile (baile-3d-trajes.html) se conectan con ?luces=1, desde esta PC o desde el sitio de los overlays:
+  // reciben qué suena, por dónde va y sus golpes, y preguntan o guardan qué muñeco usa cada persona. No ven el chat ni la cola ni pueden manejar la app
+  if (new URL(req.url, 'http://x').searchParams.get('luces') === '1') {
+    if (origen && !ORIGEN_LUCES.test(origen)) { ws.close(); return; }
+    ws.luces = true;
+    ws.on('message', raw => {
+      let a; try { a = JSON.parse(raw); } catch (e) { return; }
+      const uid = a && typeof a.uid === 'string' && /^[\w.]{1,40}$/.test(a.uid) ? a.uid.toLowerCase() : '';
+      if (uid && a.a === 'cuerpo') return cuerpos.pedir({ uid, nombre: String(a.nombre || '').slice(0, 60), pic: String(a.pic || '').slice(0, 1500), seguro: a.seguro === true }, c => { if (ws.readyState === 1) ws.send(JSON.stringify({ cuerpoDe: uid, m: c?.m ?? null, elige: c?.elige || null })); });
+      if (uid && a.a === 'elige') return cuerpos.elegir(uid, a.elige);
+      const v = cola.actual && cola.actual.video;
+      if (a && a.a === 'ritmo' && v && a.id === v.id) ws.send(JSON.stringify({ ritmoDe: v.id, ritmo: ritmo.de(v.id) || null }));   // solo la canción que suena
+    });
+    ws.send(JSON.stringify(estadoLuces()));
+    return;
+  }
+  // el panel y los demás overlays: solo páginas abiertas en esta PC
   if (origen && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origen)) { ws.close(); return; }
   ws.on('message', raw => {
     let a; try { a = JSON.parse(raw); } catch (e) { return; }
@@ -340,6 +358,11 @@ wss.on('connection', (ws, req) => {
   ws.send(JSON.stringify(estado()));
 });
 
+const ORIGEN_LUCES = /^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|https:\/\/srdwly\.github\.io)$/;
+function estadoLuces() {
+  const { actual: a, pausado } = estado();
+  return { actual: a ? { video: a.video ? { id: a.video.id } : null, manual: !!a.manual, pos: a.pos, ritmo: a.ritmo } : null, pausado };
+}
 function estado() {
   const a = cola.actual;
   return {
@@ -358,7 +381,8 @@ function difundir() {
   difT = setTimeout(() => {
     difT = null;
     const s = JSON.stringify(estado());
-    for (const c of wss.clients) if (c.readyState === 1) c.send(s);
+    let luces = null;
+    for (const c of wss.clients) if (c.readyState === 1) c.send(c.luces ? (luces ||= JSON.stringify(estadoLuces())) : s);
   }, 80);
 }
 setInterval(difundir, 1000);
@@ -374,5 +398,5 @@ server.listen(cfg.puertoPanel, '127.0.0.1', () => {
   if (cfg.abrirPanel && process.platform === 'win32') exec(`start "" "${url}"`);
 });
 
-function salir() { rep.cerrar(); try { fs.writeFileSync(ARCH_ESTADO, JSON.stringify(cola.guardable())); } catch (e) {} process.exit(0); }
+function salir() { rep.cerrar(); cuerpos.guardar(); try { fs.writeFileSync(ARCH_ESTADO, JSON.stringify(cola.guardable())); } catch (e) {} process.exit(0); }
 process.on('SIGINT', salir); process.on('SIGTERM', salir);

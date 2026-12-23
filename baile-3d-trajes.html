@@ -2603,6 +2603,8 @@ function startSit(d, b, g) {
 }
 /* ── MÁS ANIMACIONES (2026-12-01): escalada a 4 alturas, rueda de carro, ola, trencito, lanzamiento, caída de superhéroe ── */
 const CLIMBK = ['ir', 'subir', 'colgar', 'mortal', 'paraca', 'caer'];
+// escalar y lanzarse, o lanzar a otro: uno cada ?escalada= segundos como mucho (120), para que se vea como algo raro
+let sigAcro = 40; function acrobacia(b, f) { if (b < sigAcro || !f(b)) return false; sigAcro = b + num('escalada', 120) * BPS * (0.8 + Math.random() * 0.6); return true; }
 function startClimb(b, forceTier) {                                 // hasta 2 a la vez (uno por lado)
   const busy = dancers.filter(d => d.job && CLIMBK.includes(d.job.k)); if (busy.length >= 2) return false;
   const used = busy.map(d => d.job.side), cand = dancers.filter(idle).filter(d => !used.includes(d.slotX < 0 ? -1 : 1)).sort((a, c) => Math.abs(c.slotX) - Math.abs(a.slotX));
@@ -2868,11 +2870,12 @@ function director(b) {
       spawnGift(tgt ? tgt.origin.x + (Math.random() - 0.5) * 0.1 : lerp(bounds.L + 0.4, bounds.R - 0.4, Math.random()), tgt ? tgt.origin.z : lerp(-0.9, 0.3, Math.random())); } }
   // eventos: trepar + mortal + paracaídas, choque de manos, alguien se va y entra otro
   newAnimFx(b);
-  if (b > nextEvent && Q.get('eventos') !== '0') { nextEvent = b + (5 + Math.random() * 4) * clamp(5 / dancers.length, 0.5, 1);   // con más muñecos, más cosas a la vez
-   for (let rep = 0; rep < (dancers.length >= 6 ? 2 : 1); rep++) { const r = Math.random(), vis = dancers.filter(idle);
+  if (b > nextEvent && Q.get('eventos') !== '0') { const enPista = dancers.filter(d => d.grp.visible).length || 1;
+   nextEvent = b + clamp(100 / enPista, 16, 48) * (0.8 + Math.random() * 0.4) / Math.max(0.1, num('eventos', 1));   // cada persona hace algo especial de vez en cuando; el resto del tiempo baila (?eventos=2 el doble, 0.5 la mitad)
+   for (let rep = 0; rep < 1; rep++) { const r = Math.random(), vis = dancers.filter(idle);
     if (Q.get('nuevas') !== '0' && Math.random() < 0.3) { const v3 = dancers.filter(idle), one = v3[Math.floor(Math.random() * v3.length)];   // animaciones nuevas (?nuevas=0 las apaga)
       const pick = [() => startCaporales(b), () => startSerenata(b), () => startRonda(b), () => startDeslizada(one, b), () => startBreak(one, b)][Math.floor(Math.random() * 5)]; if (pick()) continue; }
-    if (r < 0.13) { if (!startClimb(b) && vis.length) startRueda(vis[Math.floor(Math.random() * vis.length)], b); }
+    if (r < 0.13) { if (!acrobacia(b, startClimb) && vis.length) startRueda(vis[Math.floor(Math.random() * vis.length)], b); }
     else if (r < 0.2) { const order = dancers.filter(idle).sort((a, c) => a.slotX - c.slotX);
       for (let k = 0; k < order.length - 1; k++) { const A = order[k], B2 = order[k + 1]; if (B2.slotX - A.slotX < 2.2) { const b0 = Math.ceil(b), gap = B2.slotX - A.slotX;
         A.job = { k: 'chocar', b0, mate: B2 }; B2.job = { k: 'chocar', b0, mate: A };
@@ -2884,7 +2887,7 @@ function director(b) {
     else if (r < 0.3) { if (vis.length) startWave(vis[Math.floor(Math.random() * vis.length)], b); }
     else if (r < 0.37) { if (!startGiftPlay(b) && vis.length) startWave(vis[Math.floor(Math.random() * vis.length)], b); }
     else if (r < 0.44) { const v2 = dancers.filter(idle); if (v2.length) startRueda(v2[Math.floor(Math.random() * v2.length)], b); }
-    else if (r < 0.52) { if (!startToss(b)) startClimb(b); }
+    else if (r < 0.52) { acrobacia(b, startToss); }
     else if (r < 0.57) { if (!startOla(b)) startDuel(b); }
     else if (r < 0.63) { if (!startConga(b)) startDuel(b); }
     else if (r < 0.71) { if (!startTorre(b)) startPareja(b); }

@@ -23,3 +23,4 @@ public/panel.html
 lib/ritmo.mjs
 ritmo.py
 public/brasas.html
+lib/cuerpos.mjs

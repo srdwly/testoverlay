@@ -15,6 +15,7 @@ import { Repertorio, cargarRepertorio } from './lib/repertorio.mjs';
 import { Afinacion } from './lib/afinacion.mjs';
 import { Locales } from './lib/locales.mjs';
 import { Ritmo } from './lib/ritmo.mjs';
+import { Cuerpos } from './lib/cuerpos.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const ARCH_CFG = process.env.PEDIDOS_CONFIG || path.join(AQUI, 'config.json');
@@ -177,6 +178,7 @@ setInterval(() => afin.revisar([cola.actual, ...cola.items]), 2000);
 
 // Ritmo para el overlay de brasas (brasas.html): golpes y energía de cada pedido, analizados mientras espera
 const ritmo = new Ritmo(cfg, AQUI, aviso);
+const cuerpos = new Cuerpos(cfg, detector, path.join(AQUI, 'cuerpos.json'), aviso);   // muñeco de mujer o de hombre en la pista de baile
 ritmo.onCambio = () => difundir();
 ritmo.enMemoria = id => rep.enMemoria(id);      // reusa la canción precargada en vez de bajarla otra vez
 // estado del ritmo de cada versión de la cola (para el panel: 🔥 listo / ⏳ analizando)
@@ -330,12 +332,15 @@ emisor.wss = wss;
 wss.on('connection', (ws, req) => {
   const origen = req.headers.origin || '';
   // las luces de la pista de baile (baile-3d-trajes.html) se conectan con ?luces=1, desde esta PC o desde el sitio de los overlays:
-  // solo reciben qué suena, por dónde va y sus golpes. No ven el chat ni la cola y no pueden mandar nada a la app
+  // reciben qué suena, por dónde va y sus golpes, y preguntan o guardan qué muñeco usa cada persona. No ven el chat ni la cola ni pueden manejar la app
   if (new URL(req.url, 'http://x').searchParams.get('luces') === '1') {
     if (origen && !ORIGEN_LUCES.test(origen)) { ws.close(); return; }
     ws.luces = true;
     ws.on('message', raw => {
       let a; try { a = JSON.parse(raw); } catch (e) { return; }
+      const uid = a && typeof a.uid === 'string' && /^[\w.]{1,40}$/.test(a.uid) ? a.uid.toLowerCase() : '';
+      if (uid && a.a === 'cuerpo') return cuerpos.pedir({ uid, nombre: String(a.nombre || '').slice(0, 60), pic: String(a.pic || '').slice(0, 1500), seguro: a.seguro === true }, c => { if (ws.readyState === 1) ws.send(JSON.stringify({ cuerpoDe: uid, m: c?.m ?? null, elige: c?.elige || null })); });
+      if (uid && a.a === 'elige') return cuerpos.elegir(uid, a.elige);
       const v = cola.actual && cola.actual.video;
       if (a && a.a === 'ritmo' && v && a.id === v.id) ws.send(JSON.stringify({ ritmoDe: v.id, ritmo: ritmo.de(v.id) || null }));   // solo la canción que suena
     });
@@ -393,5 +398,5 @@ server.listen(cfg.puertoPanel, '127.0.0.1', () => {
   if (cfg.abrirPanel && process.platform === 'win32') exec(`start "" "${url}"`);
 });
 
-function salir() { rep.cerrar(); try { fs.writeFileSync(ARCH_ESTADO, JSON.stringify(cola.guardable())); } catch (e) {} process.exit(0); }
+function salir() { rep.cerrar(); cuerpos.guardar(); try { fs.writeFileSync(ARCH_ESTADO, JSON.stringify(cola.guardable())); } catch (e) {} process.exit(0); }
 process.on('SIGINT', salir); process.on('SIGTERM', salir);

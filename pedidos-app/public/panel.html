@@ -75,9 +75,9 @@
       </div>
       <div class="fila tono">
         <span title="Afinación en centavos (100 = un semitono). Se guarda para la próxima vez que pidan esta canción.">🎚 Tono</span>
-        <button class="tb" onclick="tono(-5)">−5</button><button class="chico" onclick="tono(-1)">−1</button>
+        <button class="chico" onclick="tono(-100)" title="Bajar un semitono">−1 st</button><button class="tb" onclick="tono(-5)">−5</button><button class="chico" onclick="tono(-1)">−1</button>
         <b id="cents">0 ¢</b>
-        <button class="chico" onclick="tono(1)">+1</button><button class="tb" onclick="tono(5)">+5</button>
+        <button class="chico" onclick="tono(1)">+1</button><button class="tb" onclick="tono(5)">+5</button><button class="chico" onclick="tono(100)" title="Subir un semitono">+1 st</button>
         <button class="chico" onclick="tonoA(32)" title="Canción en 432 Hz → 440 Hz">432→440</button>
         <button class="chico" onclick="tonoA(0)">0</button>
         <span class="orig">cambia mientras suena y se recuerda para esta canción</span>
@@ -197,7 +197,7 @@ function pintar() {
   $('sonando').innerHTML = a ? `<div class="tit">${a.sombrero ? '🎩 ' : ''}${esc(a.video ? a.video.titulo : a.repertorio ? a.repertorio.title + ' · ' + a.repertorio.band : a.busqueda)}</div>
     ${a.afin ? `<div style="margin-top:2px">${afinTxt(a, false)}</div>` : ''}<div class="sub">${a.manual ? '🎸 la tocas tú · ' : ''}pidió <b>${esc(a.nombre)}</b> · “${esc(a.original)}” · ${mmss(a.pos)}${a.video ? ' / ' + mmss(a.video.duracion) : ''}</div>` : `<div class="vacio">${!prim ? 'Nada sonando' : prim.estado === 'manual' ? '🎸 La primera la tocas tú: ▶ Reproducir la pone en Sonando (🔎 YT si prefieres el audio de la app)' : '▶ Reproducir toca la primera de la cola con el audio de la app · ⏭ Saltar si la tocaste con tu backing'}</div>`;
   if (Date.now() - tonoLocalT > 1500) { centsAct = a ? a.cents || 0 : 0; }
-  $('cents').textContent = (centsAct > 0 ? '+' : '') + centsAct + ' ¢';
+  $('cents').textContent = centsTxt(centsAct);
   document.querySelectorAll('.tono button').forEach(b => b.disabled = !a || !!a.manual);
   $('prog').style.width = a && a.video && a.video.duracion ? Math.min(100, a.pos / a.video.duracion * 100) + '%' : '0';
   $('nCola').textContent = S.items.length ? `(${S.items.length})` : '';
@@ -267,7 +267,12 @@ $('cola').addEventListener('drop', e => {
   if (desde !== pos) enviar({ a: 'mover', id: arrastrando, pos });
 });
 $('cola').addEventListener('dragend', () => { arrastrando = null; limpiarMarcas(); if (S) pintar(); });
-function tonoA(c) { centsAct = Math.max(-300, Math.min(300, c)); tonoLocalT = Date.now(); $('cents').textContent = (centsAct > 0 ? '+' : '') + centsAct + ' ¢'; enviar({ a: 'tono', v: centsAct }); }
+// centavos (100 = 1 semitono); con 1 semitono o más se ve también en semitonos: "+150 ¢ (+1 st +50)"
+function centsTxt(c) {
+  const sg = v => (v > 0 ? '+' : '') + v, st = Math.trunc(c / 100), r = c - st * 100;
+  return sg(c) + ' ¢' + (st ? ` (${sg(st)} st${r ? ' ' + sg(r) : ''})` : '');
+}
+function tonoA(c) { centsAct = Math.max(-1200, Math.min(1200, c)); tonoLocalT = Date.now(); $('cents').textContent = centsTxt(centsAct); enviar({ a: 'tono', v: centsAct }); }
 function tono(d) { tonoA(centsAct + d); }
 // Ventanita propia (no prompt/confirm del navegador: esas congelan la pestaña y cortan el audio)
 function dialogo(titulo, valor, cb) {

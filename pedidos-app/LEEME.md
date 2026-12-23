@@ -53,7 +53,7 @@ La música suena en la pestaña del panel (`http://localhost:8787/`) en Chrome, 
 - **Reproducción automática** (casilla arriba): después de ▶ pasa sola a la siguiente; se detiene cuando se acaba la cola o llega una que tocas tú. Al abrir la app siempre empieza en manual.
 
 ### Tono (afinación)
-- Debajo de "Sonando" están los botones **−5 / −1 / +1 / +5** (en centavos; 100 = un semitono), **432→440** (+32) y **0**.
+- Debajo de "Sonando" están los botones **−1 st / −5 / −1 / +1 / +5 / +1 st** (en centavos; 100 = un semitono; "st" sube o baja un semitono entero, hasta ±12), **432→440** (+32) y **0**.
 - El tono cambia **mientras suena**, sin cortar la canción (se oye en aprox. 1 segundo). Esto usa el filtro *rubberband* de ffmpeg, que viene en la versión que instala `winget install Gyan.FFmpeg`. Si tu ffmpeg no lo trae, el cambio igual funciona, pero con un corte cortito.
 - El ajuste **se guarda por canción** (`ajustes-tono.json`): la próxima vez que la pidan, suena ya afinada. En la cola aparece "🎚 +32 ¢ guardado".
 

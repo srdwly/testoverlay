@@ -237,7 +237,7 @@ function accion(a) {
     case 'sigue': if (cola.actual && !rep.sonando) break; if (rep.sonando) { if (rep.pausado) rep.pausar(false); } else { esperaHasta = 0; enMarcha = tocarPrimera() && cfg.reproduccionAuto; } break;
     case 'tonoDe': {   // guarda el tono de una canción de la cola (p. ej. "→ 440") antes de que suene
       const it = cola.items.find(x => x.id === +a.id); if (!it) break;
-      guardarTono(it, Math.max(-300, Math.min(300, Math.round(+a.v || 0)))); difundir(); break;
+      guardarTono(it, Math.max(-1200, Math.min(1200, Math.round(+a.v || 0)))); difundir(); break;
     }
     case 'saltarSeg': if (rep.sonando) rep.mover(Math.max(-60, Math.min(60, +a.s || 0))); break;
     case 'tocarYa': { const it = cola.items.find(x => x.id === +a.id); if (it && (it.estado === 'manual' ? tocarYo(it) : tocar(it))) enMarcha = !!cfg.reproduccionAuto; break; }
@@ -255,7 +255,7 @@ function accion(a) {
     case 'falso': { const it = cola.items.find(x => x.id === +a.id); if (it) registrar({ tipo: 'falso', usuario: it.uid, mensaje: it.original, busqueda: it.busqueda, fuente: it.fuente }); cola.quitar(+a.id); break; }
     case 'auto': cfg.reproduccionAuto = !!a.v; enMarcha = cfg.reproduccionAuto && rep.sonando; break;
     case 'sonando': cfg.mostrarSonando = !!a.v; break;
-    case 'tono': { const it = cola.actual; if (!it || it.manual) break; const c = Math.max(-300, Math.min(300, Math.round(+a.v || 0))); guardarTono(it, c); rep.cambiarTono(c); break; }
+    case 'tono': { const it = cola.actual; if (!it || it.manual) break; const c = Math.max(-1200, Math.min(1200, Math.round(+a.v || 0))); guardarTono(it, c); rep.cambiarTono(c); break; }
     case 'detector': cfg.detector = a.v === 'ia' ? 'ia' : 'reglas'; break;
     case 'vaciar': cola.vaciar(); break;
     case 'tocada': cola.tocada(+a.id); break;

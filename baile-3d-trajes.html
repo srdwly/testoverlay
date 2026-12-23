@@ -9,7 +9,7 @@
    BAILE 3D CON TRAJES — PRUEBA (2026-12-22): la misma pista de baile-3d.html (regalos, niveles, Quiéreme y animaciones)
    con los muñecos de armario.html en lugar de los de palo. baile-3d.html sigue igual.
      · Cada usuario tiene siempre la misma ropa (al azar según su usuario). En el chat puede elegir: !ropa CODIGO (los 10 signos que da armario.html),
-       !ropa tinku (o cualquier traje), !ropa moderno, !ella, !él.
+       !ropa tinku (o cualquier traje), !ropa moderno, !azar (atuendo nuevo al azar), !ella, !él. El dueño: !azar todos.
      · Con traje típico baila SU danza; con ropa moderna, los pasos modernos. ?estilo=disco|cumbia|rock|balada|folklore|caporales|alternativo cambia la ropa de todos.
        El dueño también puede con !disco !cumbia !rock !balada !folklore !caporales !alternativo (también !grunge !goth !y2k) !normal
      · Los que todavía no regalaron ni mandaron Quiéreme van con ropa gris, como antes.
@@ -1102,7 +1102,7 @@ const ARRIBA = {
   polera: { n: 'Polera lisa', f(g, m) { busto(g, m, { mat: M.TELA0, eng: m ? 0 : 0.006, ...metido(m) }); con(g, 1, () => g.tubo([tr_(0.425, 0.088, 0.082), tr_(0.437, 0.085, 0.082), tr_(0.45, 0.074, 0.073), tr_(0.451, 0.06, 0.06)], 16, M.TELA0)); brazos(g, { piel: 0.04, manga: CORTA(m), mat: M.TELA0, puno: 0.505, pm: M.CUERO }); } },
   top: { n: 'Top corto', f(g, m) { busto(g, m, { mat: M.PIEL, ...metido(m) }); g.tubo((m ? [[0.2, 0.128, 0.11], [0.202, 0.135, 0.118], [0.25, 0.151, 0.135], [0.31, 0.153, 0.129], [0.36, 0.152, 0.111], [0.364, 0.13, 0.09]] : [[0.12, 0.14, 0.12], [0.122, 0.15, 0.127], [0.2, 0.17, 0.138], [0.3, 0.188, 0.142], [0.375, 0.178, 0.122], [0.38, 0.15, 0.1]]).map(([y, a, b], i) => tr_(y, a, b, 0, i / 5)), 22, M.TELA0, { sub: 2 }); tirantes(g, m, m ? 0.084 : 0.1, m ? 0.34 : 0.35, 0.014, M.TELA0); brazos(g, { piel: -1, puno: 0.5 }); } },
   brillo: { n: 'Top de brillo', f(g, m) { busto(g, m, { mat: M.PIEL, ...metido(m) }); g.tubo((m ? [[0.2, 0.128, 0.11], [0.202, 0.137, 0.12], [0.25, 0.153, 0.137], [0.31, 0.155, 0.131], [0.365, 0.154, 0.111], [0.369, 0.13, 0.09]] : [[0.12, 0.14, 0.12], [0.122, 0.15, 0.127], [0.2, 0.17, 0.138], [0.3, 0.188, 0.142], [0.375, 0.178, 0.122], [0.38, 0.15, 0.1]]).map(([y, a, b], i) => tr_(y, a, b, 0, i / 5)), 22, M.LENTEJUELA, { sub: 2 }); g.tubo([[0.215, 0.138, 0.121], [0.17, 0.142, 0.126], [0.125, 0.146, 0.131], [0.12, 0.13, 0.115]].map(([y, a, b], i) => tr_(y, a, b, 0, i / 3)), 36, M.FLECO, { forma: (th, v) => 1 + 0.05 * v * cos(th * 18) }); brazos(g, { piel: -1, puno: 0.5 }); } },
-  blusa: { n: 'Blusa de volado', f(g, m) { busto(g, m, { mat: M.TELA0, hasta: 0.34, ...metido(m) }); const k = m ? 1 : 1.12; g.tubo([[0.375, 0.13, 0.1, 0], [0.365, 0.178, 0.135, 0.3], [0.31, 0.215, 0.168, 0.8], [0.265, 0.228, 0.182, 1], [0.28, 0.15, 0.12, 0.6]].map(([y, a, b, v]) => tr_(y, a * k, b * k, 0, v)), 40, M.VOLADO, { forma: (th, v) => 1 + 0.05 * v * cos(th * 11) }); brazos(g, { piel: -1, puno: 0.5 }); } },
+  blusa: { n: '', fuera: 'polera', f() { } },          // quitada (2026-12-23): queda el lugar para que los códigos ya dados no cambien; se ve la polera lisa
   cuadros: { n: 'Camisa a cuadros', f(g, m) { busto(g, m, { mat: M.ESCOCES, eng: 0.006, ...suelta(m) }); cuelloCamisa(g, m, M.TELA0); brazos(g, { manga: larga(m, 0.002), mat: M.ESCOCES, puno: 0.5, pa: 0.054, pm: M.TELA0 }); } },
   camisa: { n: 'Camisa', f(g, m) { busto(g, m, { mat: M.CAMISA, ...metido(m) }); cuelloCamisa(g, m, M.TELA0); brazos(g, { manga: larga(m), mat: M.TELA0, puno: 0.5, pa: 0.054, pm: M.TELA0 }); } },
   disco: { n: 'Camisa de lentejuelas', f(g, m) { busto(g, m, { mat: M.DISCO, ...metido(m) }); brazos(g, { manga: [...larga(m).slice(0, 6), [0.4, 0.075, 0], [0.5, 0.105, 0], [0.515, 0.107, 0], [0.517, 0.05, 0]], mat: M.LENTEJUELA }); cuelloCamisa(g, m, M.BLANCO); } },
@@ -1298,7 +1298,7 @@ function aCodigo(o) { const ia = K.arriba.indexOf(o.arriba), ib = K.abajo.indexO
   let n = 0n, s = 7; q.forEach((x, i) => { n = n * BigInt(F.b[i]) + BigInt(x); s = (s * 5 + x * (i + 3)) % 16; }); n = n * 16n + BigInt(s); let r = ''; for (let i = 0; i < largo; i++) { r = ABC[Number(n & 31n)] + r; n >>= 5n; } return r; }
 function deCodigo(t) { t = String(t).toUpperCase().replace(/^!?ROPA\s*/, '').replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'); if (!/^[0-9A-HJKMNP-TV-Z]{9,11}$/.test(t)) return null; const F = FORMATO[t.length], BA = F.b; let n = 0n; for (const x of t) n = n * 32n + BigInt(ABC.indexOf(x)); const s0 = Number(n % 16n); n /= 16n;
   const q = []; for (let i = BA.length - 1; i >= 0; i--) { q.unshift(Number(n % BigInt(BA[i]))); n /= BigInt(BA[i]); } let s = 7; q.forEach((x, i) => { s = (s * 5 + x * (i + 3)) % 16; }); if (n > 0n || s !== s0) return null;
-  const f = q[6], o = { m: q[0] === 1, piel: q[1], pelo: K.pelo[q[2]], tinte: q[3], cab: K.cab[q[4]], calz: K.calz[q[5]], arriba: 'pua', abajo: 'jean', vestido: null, traje: null, c: q.slice(7) }; if (f >= F.t) o.traje = K.traje[f - F.t]; else if (f >= F.v) o.vestido = K.vestido[f - F.v]; else { o.arriba = K.arriba[floor(f / F.ab)]; o.abajo = K.abajo[f % F.ab]; }
+  const f = q[6], o = { m: q[0] === 1, piel: q[1], pelo: K.pelo[q[2]], tinte: q[3], cab: K.cab[q[4]], calz: K.calz[q[5]], arriba: 'pua', abajo: 'jean', vestido: null, traje: null, c: q.slice(7) }; if (f >= F.t) o.traje = K.traje[f - F.t]; else if (f >= F.v) o.vestido = K.vestido[f - F.v]; else { o.arriba = K.arriba[floor(f / F.ab)]; o.abajo = K.abajo[f % F.ab]; if (o.arriba) o.arriba = SLOTS.arriba[o.arriba].fuera || o.arriba; }
   return o.pelo && TINTES[o.tinte] && o.cab && o.calz && (o.traje || f < F.t) && (o.vestido || f < F.v || f >= F.t) && (f >= F.v || o.arriba && o.abajo) ? o : null; }
 const con_ = (o, x) => ({ ...o, traje: null, vestido: null, ...x });
 const ponerTraje = (o, k) => { const t = TRAJE[k], r = o.m ? t.ella : t.el; return { ...o, traje: k, vestido: null, cab: r.cab, pelo: r.pelo, calz: r.calz, c: r.c || o.c }; };
@@ -1311,7 +1311,7 @@ const PROPIA = [
   { m: true, piel: 2, pelo: 'mono', tinte: 2, cab: 'nada', arriba: 'rayas', abajo: 'overol', calz: 'alta', c: [17, 0, 11] }, { m: false, piel: 0, pelo: 'afro', tinte: 1, cab: 'nada', arriba: 'floreada', abajo: 'bermuda', calz: 'zap', c: [9, 4, 16] },
   { m: true, piel: 4, pelo: 'melena', tinte: 0, cab: 'boina', arriba: 'cardigan', abajo: 'plisada', calz: 'mocasin', c: [5, 14, 14] }, { m: false, piel: 3, pelo: 'barba', tinte: 0, cab: 'nada', arriba: 'abrigo', abajo: 'negro', calz: 'botin', c: [15, 17, 19] } ].map(o => ({ arriba: 'pua', abajo: 'jean', vestido: null, traje: null, ...o }));
 // ROPA DE CALLE ya combinada (para el azar y para quien todavía no eligió): [arriba, abajo, calzado…] o [vestido, null, calzado…]
-const LOOK_ELLA = [['pua', 'jean', 'zap', 'alta'], ['oversize', 'calza', 'urbana', 'alta'], ['rayas', 'ancho', 'urbana', 'mocasin'], ['blazer', 'cueron', 'taco', 'botin'], ['inflada', 'calza', 'urbana', 'zap'], ['tortuga', 'tubo', 'taco', 'texana'], ['cardigan', 'roto', 'alta', 'botin'], ['musculosa', 'cargo', 'borcego', 'urbana'], ['animal', 'cueron', 'taco', 'botin'], ['corset', 'ancho', 'taco', 'botin'], ['chalejean', 'plisada', 'alta', 'zap'], ['abrigo', 'negro', 'bota', 'botin'], ['rockera', 'minijean', 'borcego', 'bota'], ['campera', 'franjas', 'urbana', 'zap'], ['top', 'palazzo', 'sandalia', 'taco'], ['rayas', 'overol', 'alta', 'urbana'], ['blusa', 'ancho', 'sandalia', 'taco'], ['polo', 'minijean', 'zap', 'urbana'], ['cuero', 'roto', 'borcego', 'botin'], ['blusa', 'palazzo', 'sandalia', 'taco'], ['floreada', 'short', 'sandalia', 'zap'], ['cuadros', 'roto', 'alta', 'texana'],
+const LOOK_ELLA = [['pua', 'jean', 'zap', 'alta'], ['oversize', 'calza', 'urbana', 'alta'], ['rayas', 'ancho', 'urbana', 'mocasin'], ['blazer', 'cueron', 'taco', 'botin'], ['inflada', 'calza', 'urbana', 'zap'], ['tortuga', 'tubo', 'taco', 'texana'], ['cardigan', 'roto', 'alta', 'botin'], ['musculosa', 'cargo', 'borcego', 'urbana'], ['animal', 'cueron', 'taco', 'botin'], ['corset', 'ancho', 'taco', 'botin'], ['chalejean', 'plisada', 'alta', 'zap'], ['abrigo', 'negro', 'bota', 'botin'], ['rockera', 'minijean', 'borcego', 'bota'], ['campera', 'franjas', 'urbana', 'zap'], ['top', 'palazzo', 'sandalia', 'taco'], ['rayas', 'overol', 'alta', 'urbana'], ['polera', 'ancho', 'sandalia', 'taco'], ['polo', 'minijean', 'zap', 'urbana'], ['cuero', 'roto', 'borcego', 'botin'], ['blusa', 'palazzo', 'sandalia', 'taco'], ['floreada', 'short', 'sandalia', 'zap'], ['cuadros', 'roto', 'alta', 'texana'],
   ['lunares', null, 'taco', 'sandalia'], ['camisero', null, 'texana', 'sandalia'], ['tejido', null, 'bota', 'botin'], ['negro', null, 'taco', 'sandalia'], ['maxi', null, 'sandalia', 'texana'], ['animal', null, 'botin', 'taco'], ['verano', null, 'sandalia', 'zap'], ['coctel', null, 'taco', 'sandalia'], ['enterizo', null, 'taco', 'sandalia'],
   ['franela', 'shortred', 'borcego', 'plataforma'], ['sueter', 'minirayas', 'creeper', 'borcego'], ['luna', 'minired', 'plataforma', 'borcego'], ['encaje', 'tul', 'plataforma', 'creeper'], ['mariposa', 'baggy', 'urbana', 'peluche'], ['plush', 'plush', 'urbana', 'zap'], ['halter', 'cargo', 'urbana', 'peluche'], ['gotico', null, 'plataforma', 'botin'], ['lolita', null, 'plataforma', 'creeper'], ['grunge', null, 'borcego', 'alta']];
 const LOOK_EL = [['pua', 'jean', 'zap', 'alta'], ['oversize', 'cargo', 'urbana', 'alta'], ['rayas', 'jean', 'zap', 'mocasin'], ['blazer', 'vestir', 'mocasin', 'zapato'], ['inflada', 'negro', 'urbana', 'zap'], ['tortuga', 'vestir', 'botin', 'mocasin'], ['cardigan', 'negro', 'mocasin', 'zap'], ['musculosa', 'bermuda', 'urbana', 'zap'], ['polo', 'vestir', 'mocasin', 'zapato'], ['chalejean', 'negro', 'borcego', 'alta'], ['abrigo', 'negro', 'botin', 'borcego'], ['rockera', 'roto', 'borcego', 'alta'], ['campera', 'franjas', 'urbana', 'zap'], ['floreada', 'bermuda', 'mocasin', 'zap'], ['rayas', 'overol', 'alta', 'urbana'], ['camisa', 'jean', 'texana', 'botin'], ['cuadros', 'roto', 'texana', 'borcego'], ['cuero', 'negro', 'borcego', 'botin'], ['canguro', 'cargo', 'urbana', 'alta'], ['jean', 'negro', 'zap', 'alta'], ['deportiva', 'franjas', 'zap', 'urbana'], ['polera', 'ancho', 'alta', 'urbana'], ['bomber', 'negro', 'urbana', 'zap'], ['corset', 'cueron', 'borcego', 'texana'],
@@ -1941,18 +1941,21 @@ const pasoDe = (k, b, dn) => { const d = dn && dn.mu && dn.mu.o ? dn.mu : TIPO; 
 const dado = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); return (h ^ h >>> 15) >>> 0; };
 const TIPICOS = ['caporal', 'morenada', 'china', 'tinku', 'diablada', 'salay', 'cochala', 'chapaco', 'camba', 'pacena', 'macha'];
 function deFabrica(uid, tipico, eli = {}) {                          // al azar pero siempre la misma para cada usuario
-  const r = k => dado(uid + '·' + k) / 4294967296, de = (L, k) => L[floor(r(k) * L.length)], m = eli.m ?? r('m') < 0.5;
+  const r = k => dado(uid + '·' + k + (eli.s && k !== 'piel' && k !== 'm' ? eli.s : '')) / 4294967296, de = (L, k) => L[floor(r(k) * L.length)], m = eli.m ?? r('m') < 0.5;
   let o = { m, piel: floor(r('piel') * PIEL.length), tinte: de([0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 5, 8, 9], 'tinte'), pelo: de(m ? PELO_ELLA : PELO_EL, 'pelo'), cab: de(CAB_CALLE(m), 'cab'), arriba: 'pua', abajo: 'jean', vestido: null, traje: null, calz: de(m ? ['zap', 'zap', 'bota', 'botin', 'taco'] : ['zap', 'zap', 'botin', 'zapato'], 'calz'), c: [floor(r('c0') * 15), de([0, 1, 4, 8, 9, 17, 19], 'c1'), de([10, 11, 15, 16, 18, 19, 0], 'c2')] };
   if (tipico && (eli.t || eli.t === undefined && r('tipo') < 0.5)) { o = ponerTraje(o, eli.t || de(m ? TIPICOS : TIPICOS.slice(0, 10), 'traje')); if (['caporal', 'morenada', 'china', 'tinku', 'salay', 'cochala', 'macha'].includes(o.traje) && r('pinta') < 0.65) o.c = [de([0, 1, 3, 4, 6, 8, 10, 12, 14], 'c0'), o.c[1], o.c[2]]; }
   else { let k = 0; o = lookDe(o, m ? LOOK_ELLA : LOOK_EL, () => r('look' + k++)); }
   return o; }
+// atuendo nuevo al azar (código para guardar): mismo cuerpo y piel; 1 de cada 4 sale con traje típico
+function alAzar(uid, m, piel) { const o = deFabrica(uid, Math.random() < 0.5, { m, s: '#' + Math.random() }); if (piel !== undefined) o.piel = piel; return aCodigo(o); }
 function ropaDe(uid, eli, est, i) { eli = eli || {}; let o = (eli.c && deCodigo(eli.c)) || deFabrica(uid, true, eli); if (est && est !== 'base' && TEMA[est]) o = TEMA[est](o.traje ? deFabrica(uid, false, { m: o.m }) : o, i); return { ...o, guitarra: false }; }
 renderer.resetState();
-return { FOCO, KM, NF, DAT, nuevo, pintar, mover, ordenar: L => { filas = ordenar(L); }, pulso: (p, t) => { pulso = p; reloj = t; }, paso: pasoDe, ropaDe, deCodigo, ropa: o => ropa(o, DET), sube: o => (CABEZA[o.cab].sube || 0), PASOS, MOD, FOLK, NOMPASO, ESTILOS, TIPICOS, K, TRAJE, ponerTraje, claveRopa, cuenta: () => [dibujos, tris], AR1, AR2, dado };
+return { FOCO, KM, NF, DAT, nuevo, pintar, mover, ordenar: L => { filas = ordenar(L); }, pulso: (p, t) => { pulso = p; reloj = t; }, paso: pasoDe, ropaDe, alAzar, deCodigo, ropa: o => ropa(o, DET), sube: o => (CABEZA[o.cab].sube || 0), PASOS, MOD, FOLK, NOMPASO, ESTILOS, TIPICOS, K, TRAJE, ponerTraje, claveRopa, cuenta: () => [dibujos, tris], AR1, AR2, dado };
 })();
 
 const _hsl = new THREE.Color(); const CODKEY = 'baile3d_ropa_v1'; let CODIGOS = {}; try { CODIGOS = JSON.parse(localStorage.getItem(CODKEY) || '{}') || {}; } catch (e) {}
 let ESTILO = MU.ESTILOS[Q.get('estilo')] ? Q.get('estilo') : 'base';
+let SEMILLA = '';                                       // cambia con !azar todos
 const GORRO = ['nada', 'bandana', 'lentes', 'negro'], GRIS = [18, 17, 19];
 class Dancer {
   constructor(i, origin, lvl = 1) {
@@ -2102,7 +2105,7 @@ class Dancer {
     this.vestir();
   }
   vestir() {                                          // la ropa de esta persona, con lo que ganó por nivel
-    const eli = { ...CODIGOS[this.uid] }, p = this.person; if (p && p.uid === this.uid && eli.m === undefined) eli.m = CUERPO.de(p.uid, p.nom, p.pic, () => { if (this.person === p) { this.vestir(); this.rotUntil = 0; choreo.dirty = true; } });
+    const eli = { ...CODIGOS[this.uid] }, p = this.person; if (!eli.c && !eli.t && SEMILLA) eli.s = SEMILLA; if (p && p.uid === this.uid && eli.m === undefined) eli.m = CUERPO.de(p.uid, p.nom, p.pic, () => { if (this.person === p) { this.vestir(); this.rotUntil = 0; choreo.dirty = true; } });
     let o = MU.ropaDe(this.uid, eli, this.grey ? 'base' : ESTILO, this.i); const l = this.lvl, has = k => l >= LVM[k];
     if (this.grey) { const q = MU.ropaDe(this.uid, { t: '', m: o.m }, 'base', this.i); o = { ...q, cab: 'nada', vestido: null, arriba: 'polera', abajo: 'jogger', calz: 'zap', c: GRIS }; }   // todavía no regaló: ropa gris
     if (!o.traje) { const g = has('hat') ? 3 : has('glasses') ? 2 : has('band') ? 1 : 0; if (g) o = { ...o, cab: GORRO[g] }; }
@@ -3382,7 +3385,7 @@ function onChat(d) {
     if (low === '!respaldo') { permDirty = Date.now(); if (obsReady) { permDirty = 0; obsBackup(); } else obsConnect(); return; }
     if (low === '!limpiar') { for (const p of [...people.values()]) leave(p, true); fiestaUntil = 0; return; }
   }
-  if (elegirRopa(uid, low)) return;
+  if (elegirRopa(uid, low, d.nickname)) return;
   onEmoji(uid, d.nickname || uid, d.profilePictureUrl || '', txt);
 }
 // !ropa CODIGO (de armario.html) · !ropa tinku (o caporal, morenada, china, diablada, salay, cochala, chapaco, cruceño, paceño, macha, moderno) · !ella / !él
@@ -3430,7 +3433,12 @@ const CUERPO = (() => {
     return seguro ? n.m : uid in sabe ? sabe[uid] : n.m === null ? undefined : n.m; }
   return { de, porNombre, recibir, alConectar, elegido, sabe };
 })();
-function elegirRopa(uid, low) { const otro = OWNERS.includes(uid) && low.match(/^!(ella|[eé]l)\s+@?(\S+)/u); if (otro) uid = otro[2];                 // el dueño corrige a otra persona: !ella @usuario
+const azarT = new Map();
+function elegirRopa(uid, low, nombre) { if (/^!(azar|(ropa\s+)?(azar|aleatori[ao]|random|sorpresa))\b/u.test(low)) {
+    if (OWNERS.includes(uid) && /\btodos\b/.test(low)) { SEMILLA = '#' + Math.random(); ponerEstilo('base'); return true; }   // toda la pista; quien ya eligió código o traje se queda con lo suyo
+    const t = nowS(); if (t - (azarT.get(uid) ?? -99) < 5) return true; if (azarT.size > 500) azarT.clear(); azarT.set(uid, t);           // una vez cada 5 s por persona
+    const p = people.get(uid), o = p && p.d && p.d.mu.o, v = CODIGOS[uid] || {}; const m = o ? o.m : v.m ?? CUERPO.de(uid, nombre || uid, ''); low = '!ropa ' + MU.alAzar(uid, m, o ? o.piel : undefined).toLowerCase(); }
+  const otro = OWNERS.includes(uid) && low.match(/^!(ella|[eé]l)\s+@?(\S+)/u); if (otro) uid = otro[2];                 // el dueño corrige a otra persona: !ella @usuario
   const m = low.match(/^!(ropa|ella|[eé]l)\b\s*(\S*)/u) || low.match(/^!([eé]l)$/u); if (!m) return false; const v = Object.assign({}, CODIGOS[uid]);
   if (m[1] === 'ropa') { const q = TRAJE_DE[m[2]] || m[2]; if (MU.TRAJE[q]) { v.t = q; delete v.c; } else if (q === 'moderno' || q === 'moderna') { v.t = ''; delete v.c; } else if (MU.deCodigo(q)) { v.c = q.toUpperCase(); } else return true; } else { v.m = m[1] === 'ella'; delete v.c; }
   CODIGOS[uid] = v; CUERPO.elegido(uid, v); if (!TESTING) try { localStorage.setItem(CODKEY, JSON.stringify(CODIGOS)); } catch (e) {}

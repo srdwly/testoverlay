@@ -11,7 +11,7 @@ import { Reproductor } from './lib/reproductor.mjs';
 import { buscar } from './lib/youtube.mjs';
 import { Detector } from './lib/detector.mjs';
 import { Cola } from './lib/cola.mjs';
-import { Repertorio, cargarRepertorio } from './lib/repertorio.mjs';
+import { Repertorio, cargarRepertorio, norm as normTexto } from './lib/repertorio.mjs';
 import { Afinacion } from './lib/afinacion.mjs';
 import { Locales } from './lib/locales.mjs';
 import { Ritmo } from './lib/ritmo.mjs';
@@ -96,9 +96,23 @@ async function recargarRepertorio() {
 recargarRepertorio();
 setInterval(recargarRepertorio, 30 * 60000);
 
+// Correcciones que hiciste (✎ o "es pedido"): la próxima vez que pidan lo mismo se busca directo lo corregido
+const ARCH_CORR = path.join(AQUI, 'correcciones.json');
+let correcciones = {}; try { correcciones = JSON.parse(fs.readFileSync(ARCH_CORR, 'utf8')); } catch (e) {}
+function recordar(claves, nueva) {
+  let cambio = false;
+  for (const c of claves) { const k = normTexto(c || ''); if (k && k !== normTexto(nueva)) { correcciones[k] = nueva; cambio = true; } }
+  if (cambio) try { fs.writeFileSync(ARCH_CORR, JSON.stringify(correcciones, null, 1)); } catch (e) {}
+}
+const corregido = t => correcciones[normTexto(t || '')] || null;
+
 function pedido(m, busqueda, fuente, ref = null) {
+  if (fuente !== 'manual' && fuente !== 'corrección') {
+    const c = corregido(m.texto) || corregido(busqueda);
+    if (c) { busqueda = c; fuente = 'corrección'; ref = null; }
+  }
   // si se parece lo suficiente a una canción del repertorio, es esa
-  if (!ref) { const r = repertorio.buscar(m.texto, false) || repertorio.buscar(busqueda, false); if (r) ref = r.ref; }
+  if (!ref && fuente !== 'corrección') { const r = repertorio.buscar(m.texto, false) || repertorio.buscar(busqueda, false); if (r) ref = r.ref; }
   const nombreCancion = ref ? `${ref.title} (${ref.label} · ${ref.band})` : busqueda;
   m.pedido = nombreCancion;
   registrar({ tipo: 'pedido', usuario: m.uid, nombre: m.nombre, mensaje: m.texto, busqueda, fuente, repertorio: ref ? `${ref.style} ${ref.num}` : '' });
@@ -110,6 +124,7 @@ if (cfg.detector === 'ia' && !cfg.claveAnthropic) aviso('Sin clave de Anthropic 
 
 cola.on('aviso', aviso);
 cola.on('registro', registrar);
+cola.on('correccion', c => recordar([c.original, c.busqueda], c.nueva));
 let guardarT = null;
 cola.on('cambio', () => {
   difundir();
@@ -143,11 +158,18 @@ function tocarYo(it) {
   return true;
 }
 function tocarPrimera() {
-  const it = cola.primera();
+  const it = cola.primera() || rellenar();
   if (!it) { aviso('La cola está vacía'); return false; }
   if (it.estado === 'manual') return tocarYo(it);
   if (it.estado !== 'lista') { aviso(`Todavía estoy buscando "${it.busqueda}" en YouTube…`); return false; }
   return tocar(it);
+}
+// Cola vacía: una al azar de las más pedidas ("relleno": false en config.json lo apaga). No suma a su conteo.
+function rellenar() {
+  if (cfg.relleno === false) return null;
+  const it = cola.relleno();
+  if (it) aviso(`🎲 No hay pedidos: pongo una de las más pedidas (${it.video.titulo})`);
+  return it;
 }
 function saltarPrimera() {
   const it = cola.primera(); if (!it) return;
@@ -200,8 +222,8 @@ setInterval(() => { if (cfg.precargar !== false) { const p = cola.primera(); rep
 
 setInterval(() => {
   if (cfg.reproduccionAuto && enMarcha && !rep.sonando && !cola.actual && !rep.pausado && Date.now() >= esperaHasta) {
-    const it = cola.primera();
-    if (!it) { enMarcha = false; difundir(); }                     // se acabó la cola
+    const it = cola.primera() || rellenar();
+    if (!it) { enMarcha = false; difundir(); }                     // se acabó la cola (y no hay más pedidas todavía)
     else if (it.estado === 'manual') tocarYo(it);                  // te toca a ti: queda en Sonando hasta que aprietes ⏭ Terminé
     else if (it.estado === 'lista') tocar(it);                     // (si está buscando, espera)
   }
@@ -229,7 +251,7 @@ function accion(a) {
     case 'mover': cola.mover(+a.id, +a.pos); break;
     case 'editar': cola.editar(+a.id, String(a.q || '')); break;
     case 'agregar': if (a.q && String(a.q).trim()) pedido({ uid: 'panel-' + Date.now(), nombre: a.nombre || 'Rodrigo', texto: String(a.q) }, String(a.q).trim().slice(0, 120), 'manual'); break;   // "disco 12" también sirve
-    case 'agregarDeChat': { const m = chat.find(x => x.k === a.k); if (m) { registrar({ tipo: 'faltó', usuario: m.uid, mensaje: m.texto, busqueda: a.q || m.texto }); m.pedido = a.q || m.texto; cola.agregar(m, String(a.q || m.texto).slice(0, 120), 'manual'); } break; }
+    case 'agregarDeChat': { const m = chat.find(x => x.k === a.k); if (m) { registrar({ tipo: 'faltó', usuario: m.uid, mensaje: m.texto, busqueda: a.q || m.texto }); m.pedido = a.q || m.texto; if (a.q) recordar([m.texto], String(a.q).slice(0, 120)); cola.agregar(m, String(a.q || m.texto).slice(0, 120), 'manual'); } break; }
     case 'falso': { const it = cola.items.find(x => x.id === +a.id); if (it) registrar({ tipo: 'falso', usuario: it.uid, mensaje: it.original, busqueda: it.busqueda, fuente: it.fuente }); cola.quitar(+a.id); break; }
     case 'auto': cfg.reproduccionAuto = !!a.v; enMarcha = cfg.reproduccionAuto && rep.sonando; break;
     case 'sonando': cfg.mostrarSonando = !!a.v; break;
@@ -284,7 +306,9 @@ function conectarTikFinity() {
       chat.push(m); if (chat.length > 60) chat.shift();
       if (cfg.detectar !== false) {
         const r = repertorio.buscar(texto);                 // canción del repertorio: al toque, sin preguntar a la IA
-        if (r) pedido(m, `${r.ref.band} - ${r.ref.title}`, 'repertorio', r.ref);
+        const c = corregido(texto);                         // ya lo corregiste antes: se busca lo corregido
+        if (c) pedido(m, c, 'corrección');
+        else if (r) pedido(m, `${r.ref.band} - ${r.ref.title}`, 'repertorio', r.ref);
         else detector.mensaje(m);
       }
       difundir();

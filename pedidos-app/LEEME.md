@@ -40,6 +40,8 @@ La música suena en la pestaña del panel (`http://localhost:8787/`) en Chrome, 
 3. En OBS agrega la fuente de navegador `http://localhost:8787/overlay.html` (1080 × 1920). Usa el mismo lienzo y el mismo ancho de columna que cola-overlay (por defecto en el lugar de su columna de colas). Para moverla usa `?x=335&y=334` (en las unidades de cola-overlay), `?max=6` para la cantidad de filas y `?ancho=96` para el ancho. Para ocultar la parte de "Sonando" usa `?sonando=0` o desmarca "Sonando en el overlay" en el panel.
 
 ### En el panel
+- ✎ y "+ pedido" abren una ventanita dentro del panel (ya no la del navegador, que congelaba la pestaña y cortaba el audio). **Las correcciones se recuerdan** en `correcciones.json`: si otra persona escribe el mismo mensaje (o la IA saca la misma búsqueda mal), se busca directo lo que corregiste. Si corriges una del repertorio, se recuerda solo para ese mensaje, no para todos los que pidan esa canción.
+- **Cola vacía:** al apretar ▶ sin pedidos (o en reproducción automática cuando se acaba la cola) suena una al azar entre las 15 más pedidas (🎲 Las más pedidas), sin repetir las últimas 10. Esas no suman a su conteo, así que no cambian cuáles son las más pedidas. `"relleno": false` lo apaga y `"rellenoTop"` cambia cuántas entran al sorteo.
 - ✕ quita un pedido (y lo anota como falso positivo para mejorar después).
 - **Ordenar la cola:** arrastra un pedido desde ⠿ (el número) a otro lugar, o usa ▲▼ para moverlo de a uno. ⬆ lo sube al tope. ✎ corrige lo que se busca en YouTube.
 - En la columna del chat, **+ pedido** agrega un mensaje que la IA no detectó.

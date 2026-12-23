@@ -32,6 +32,8 @@
   "ritmoMinutos": 12,
   "colaMaxima": 30,
   "reemplazarPedido": false,
+  "relleno": true,
+  "rellenoTop": 15,
 
   "ytdlp": "yt-dlp",
   "ffmpeg": "ffmpeg",

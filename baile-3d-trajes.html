@@ -2514,23 +2514,53 @@ function carryPose(b, dir, r, big) {                       // caminar llevando e
 const GSZ = num('regalo', 1), G_R1 = 0.4 * GSZ, G_MAX = 2.0, PAIR_R = 0.62 * GSZ, G_TH = 0.22, G_LAYERS = 4, G_NEAR = num('cerca', 14), G_GHOSTS = 3, G_MAXN = clamp(Math.round(num('maxregalos', 24)), 5, 120);
 const GIFT_DEMO = [[1, '🌹', 34], [5, '💖', 12], [10, '🍩', 10], [30, '🎸', 8], [99, 'img/sombrero.png', 10], [199, 'img/amplificado.png', 6], [500, 'img/pistola.png', 4], [1000, 'img/galaxia.png', 3]];
 const GIFT_W = GIFT_DEMO.reduce((s, g) => s + g[2], 0);
-const gTex = new Map(), gPlane = new THREE.PlaneGeometry(2, 2);
-function giftMats(src) {                                   // cara, canto y reverso (se arman una vez por imagen)
-  if (gTex.has(src)) return gTex.get(src);
-  let tex;
-  if (src.length <= 3) { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
-    x.font = '100px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(src, 64, 70);
-    tex = new THREE.CanvasTexture(c); }
-  else { tex = new THREE.TextureLoader().load(src, undefined, undefined, () => {      // si TikTok no deja usar la imagen: un regalo genérico
-      const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
-      x.font = '100px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('🎁', 64, 70);
-      tex.image = c; tex.needsUpdate = true; }); }
-  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const mk = (col, side) => new THREE.MeshBasicMaterial({ map: tex, color: col, alphaTest: 0.45, side, transparent: false });
-  const m = { face: mk(0xffffff, THREE.FrontSide), back: mk(0x9f97ad, THREE.FrontSide), edge: mk(0x5b4232, THREE.DoubleSide),
-    ghost: [1, 2, 3].map(k => new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.12 * (4 - k), depthWrite: false })) };   // estela (motion blur) de Rosas 7
-  gTex.set(src, m); return m;
-}
+/* ── REGALOS DIBUJADOS EN GRUPO (2026-12-25) ──
+   Antes cada regalo eran 6 dibujos más 3 de estela: con muchos a la vez, de ~100 dibujos por cuadro se pasaba a ~450, y los recién lanzados
+   (enormes, cerca de la cámara) tapaban la pantalla decenas de veces. Ahora todos los regalos con la misma imagen salen en 3 dibujos (cara y reverso,
+   canto y estela) y las chispas en 1. ?aire= máximo de regalos volando a la vez (10): los demás salen en fila, en orden, uno cada 0,12 s. */
+const G_AIRE = clamp(Math.round(num('aire', 10)), 2, 60), G_CAP = G_MAXN + G_AIRE + 40, G_COLA = 40, G_IMGS = 48;
+const gTex = new Map();                                      // imagen → sus mallas (se arma una vez por imagen)
+const planoG = (caras, color) => { const P = [], T = [], C = [], I = [], c = new THREE.Color();
+  caras.forEach(([z, col, atras], n) => { c.set(col); for (const [x, y] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) { P.push(atras ? -x : x, y, z); T.push((x + 1) / 2, (y + 1) / 2); C.push(c.r, c.g, c.b); } I.push(...[0, 2, 1, 2, 3, 1].map(k => k + n * 4)); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); if (color) g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g; };
+const gCara = planoG([[0.5 * G_TH, 0xffffff], [-0.498 * G_TH, 0x9f97ad, true]], true), gCanto = planoG(Array.from({ length: G_LAYERS }, (_, i) => [(i / G_LAYERS - 0.5) * G_TH, 0xffffff]).reverse());   // el reverso va apenas adentro del último canto: en el mismo plano parpadeaban
+// cartelitos que siempre miran a la cámara (estelas y chispas): posición + tamaño, color + opacidad
+function mallaBrillo(map, cap, o) { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  const at = n => { const q = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); q.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, q); return q; }, aP = at('aP'), aC = at('aC'); g.instanceCount = 0;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial(Object.assign({ uniforms: { map: { value: map } }, transparent: true, depthWrite: false,
+    vertexShader: 'attribute vec4 aP, aC; varying vec2 vU; varying vec4 vC; void main() { vU = uv; vC = aC; vec4 p = modelViewMatrix * vec4(aP.xyz, 1.0); p.xy += position.xy * aP.w; gl_Position = projectionMatrix * p; }',
+    fragmentShader: 'uniform sampler2D map; varying vec2 vU; varying vec4 vC; void main() { gl_FragColor = texture2D(map, vU) * vC; if (gl_FragColor.a < 0.004) discard;\n#include <colorspace_fragment>\n}' }, o)));
+  m.frustumCulled = false; m.visible = false; scene.add(m); let n = 0;
+  return { m, limpiar() { n = 0; }, poner(p, tam, c, a) { if (n >= cap) return; aP.setXYZW(n, p.x, p.y, p.z, tam); aC.setXYZW(n++, c.r, c.g, c.b, a); }, listo() { g.instanceCount = n; m.visible = n > 0; if (n) aP.needsUpdate = aC.needsUpdate = true; } }; }
+function emojiImg(txt) { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  x.font = '100px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 64, 70); return c; }
+// la imagen se descomprime fuera del hilo principal; si no se puede, por el camino de siempre; y si TikTok no la deja usar, un regalo genérico
+async function traerImg(src, tex) { try { const r = await fetch(src); if (!r.ok) throw 0; const im = await createImageBitmap(await r.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); tex.flipY = false; tex.image = im; }
+  catch (e) { try { const im = new Image(); im.crossOrigin = 'anonymous'; im.src = src; await im.decode(); tex.image = im; } catch (e2) { tex.image = emojiImg('🎁'); } } tex.needsUpdate = true; }
+function giftMats(src) { const clave = /^https?:/.test(src) ? src.replace(/^https?:\/\/[^/]+|\?.*$/g, '') : src;      // el mismo regalo llega con enlaces de distinto servidor o firma
+  let M = gTex.get(clave); if (M) return M;
+  if (gTex.size >= G_IMGS) for (const [k, v] of gTex) if (!gifts.some(g => g.M === v)) { soltarImg(v); gTex.delete(k); break; }
+  const tex = src.length <= 3 ? new THREE.CanvasTexture(emojiImg(src)) : new THREE.Texture(); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; if (src.length > 3) traerImg(src, tex);
+  const im = (geo, o) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial(Object.assign({ map: tex, alphaTest: 0.45 }, o)), G_CAP); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.visible = false; scene.add(m); return m; };
+  M = { tex, cara: im(gCara, { vertexColors: true }), canto: im(gCanto, { color: 0x5b4232, side: THREE.DoubleSide }), estela: mallaBrillo(tex, G_CAP * G_GHOSTS, {}) }; M.estela.m.renderOrder = 1;
+  gTex.set(clave, M); return M; }
+function soltarImg(M) { for (const m of [M.cara, M.canto, M.estela.m]) { scene.remove(m); m.material.dispose(); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); } M.tex.dispose(); }
+const chispas = mallaBrillo(glowTex, 160, ADD), BLANCO = new THREE.Color(1, 1, 1), _m0 = new THREE.Matrix4().makeScale(0, 0, 0), _p0 = new THREE.Vector3(); let gCaliente = false, gPintado = false;
+function pintarRegalos() {                                   // una vez por cuadro, después de mover todo
+  if (!gifts.length && !sparks.length && gCaliente && !gPintado) return; gPintado = gifts.length > 0 || sparks.length > 0 || !gCaliente;
+  for (const M of gTex.values()) { M.cara.count = M.canto.count = 0; M.estela.limpiar(); } chispas.limpiar();
+  let volando = 0; for (const g of gifts) { g.lejos = g.p.distanceToSquared(cam.position); if (g.thr) volando++; } const ord = gifts.slice().sort((a, c) => a.lejos - c.lejos), nE = volando > 8 ? 1 : volando > 4 ? 2 : G_GHOSTS;   // de cerca a lejos: lo tapado no se pinta; con muchos en el aire, estela más corta
+  let turno = -200; for (const g of ord) { const M = g.M; if (M.cara.count >= G_CAP) continue; if (!M.cara.count) { M.cara.renderOrder = turno++; M.canto.renderOrder = M.cara.renderOrder + 100; } g.m.updateMatrix(); M.cara.setMatrixAt(M.cara.count++, g.m.matrix); if (!g.flat) M.canto.setMatrixAt(M.canto.count++, g.m.matrix); }
+  for (let k = ord.length - 1; k >= 0; k--) { const g = ord[k]; if (g.thr) for (let i = 0; i < nE; i++) if (g.estela[i].w > 0) g.M.estela.poner(g.estela[i], g.r * 2, BLANCO, 0.12 * (3 - i)); }
+  for (const s of sparks) chispas.poner(s.p, s.tam, s.col, s.op);
+  if (!gCaliente) { gCaliente = true; const M = giftMats('🌹'); M.cara.setMatrixAt(M.cara.count++, _m0); M.canto.setMatrixAt(M.canto.count++, _m0); M.estela.poner(_p0, 0, BLANCO, 0); chispas.poner(_p0, 0, BLANCO, 0); renderer.compile(scene, cam); }   // al abrir se dibuja uno invisible: así la placa de video prepara todo antes del primer regalo
+  for (const M of gTex.values()) { for (const m of [M.cara, M.canto]) { m.visible = m.count > 0; if (m.visible) m.instanceMatrix.needsUpdate = true; } M.estela.listo(); } chispas.listo(); }
+// fila de salida: si hay muchos en el aire, los demás esperan su turno; con la fila llena se salta el más barato (sus monedas y su tiempo ya contaron)
+const G_PASO = 0.12, filaG = []; let filaT = 0; const enAire = () => { let n = 0; for (const g of gifts) if (g.thr) n++; return n; };
+function lanzarRegalo(x, z, src, coins) { if (!filaG.length && filaT <= 0 && enAire() < G_AIRE) { filaT = G_PASO; return spawnGift(x, z, src, coins); } filaG.push([x, z, src, coins]);
+  if (filaG.length > G_COLA) { let k = 0; filaG.forEach((f, i) => { if (f[3] < filaG[k][3]) k = i; }); filaG.splice(k, 1); } }
+function moverFila(dt) { filaT -= dt; if (filaG.length && filaT <= 0 && enAire() < G_AIRE) { filaT = G_PASO; spawnGift(...filaG.shift()); }
+  let sobra = -G_MAXN; for (const g of gifts) if (!g.thr && !g.fade && !g.out) sobra++; if (sobra > 0) for (const g of gifts) if (!g.thr && !g.fade && !g.out && !g.claimed && !g.held) { g.fade = 0.001; if (!--sobra) break; } }   // en el piso, máximo ?maxregalos=: se van los más viejos
 const rndGift = () => { let k = Math.random() * GIFT_W; for (const g of GIFT_DEMO) if ((k -= g[2]) < 0) return g; return GIFT_DEMO[0]; };
 const gSize = coins => G_R1 * Math.min(G_MAX, 1 + 0.35 * Math.log10(Math.max(1, coins))) * (0.93 + Math.random() * 0.14);   // rosa ≈ 0,8 m (se levanta con las dos manos sobre la cabeza); 99+ monedas ≈ 1,4 m o más (entre dos)
 let bounds = null, lastOB = null, nextGift = 4, nextEvent = 10, nameOf = ['Mari', 'Don Lucho', 'Rosita', 'Jhonny', 'La Pao', 'Ceci', 'Wilmer', 'Pame', 'Kathy', 'Rolo'], spawnCount = 0;
@@ -2542,24 +2572,19 @@ function throwAt(T, t) {                                   // punto del lanzamie
   return camPoint(nx, ny, T.D / (1 + G_NEAR * (1 - ex)));   // cerca de la cámara = enorme
 }
 function spawnGift(tx, tz, gsrc, gcoins) {
-  const [coins, src] = gsrc ? [gcoins || 1, gsrc] : rndGift(), r = gSize(coins), M = giftMats(src), m = new THREE.Group(), inner = new THREE.Group(); m.add(inner);
-  for (let i = 0; i <= G_LAYERS; i++) { const k = i / G_LAYERS - 0.5, last = i === G_LAYERS;
-    const pl = new THREE.Mesh(gPlane, last ? M.face : M.edge); pl.position.z = k * G_TH; inner.add(pl);
-    if (last) { const bk = new THREE.Mesh(gPlane, M.back); bk.rotation.y = PI; bk.position.z = -0.5 * G_TH; inner.add(bk); } }
-  m.scale.setScalar(r); scene.add(m);
-  if (gifts.length >= G_MAXN) { const old = gifts.find(g => !g.thr && !g.fade && !g.claimed); if (old) old.fade = 0.001; }
+  const [coins, src] = gsrc ? [gcoins || 1, gsrc] : rndGift(), r = gSize(coins), M = giftMats(src), m = new THREE.Object3D(); m.scale.setScalar(r);
   // lanzamiento: sale de abajo (el celular), enorme cerca de la cámara, sube hasta 2/3 de la pantalla o más y cae casi vertical
   // sobre el bailarín; se va achicando hasta su tamaño real. Con estela como en Rosas 7.
   const T = V(tx, 2.35 + Math.random() * 0.3, tz), Tn = T.clone().project(cam);
   const S = V((Math.random() - 0.5) * 0.7, -1.3, 0), apex = 0.33 + Math.random() * 0.3;
   const thr = { t: 0, dur: 1.15 + Math.random() * 0.3, S, Tn, T, D: cam.position.distanceTo(T), apex, ta: 0.42 + Math.random() * 0.08 };
-  const S3 = throwAt(thr, 0), ghosts = M.ghost.map(mt => { const sp = new THREE.Sprite(mt); sp.visible = false; scene.add(sp); return sp; });
+  const S3 = throwAt(thr, 0);
   const axis = V(Math.random() - 0.5, Math.random() - 0.5, 0).normalize();
   m.quaternion.setFromAxisAngle(axis, 0.2 + Math.random() * 0.9);
-  gifts.push({ m, inner, ghosts, face: M.face, p: S3, v: V(0, 0, 0), w: V(Math.random() * 5 - 2.5, (9 + Math.random() * 7) * (Math.random() < 0.5 ? -1 : 1), 0), r, coins, age: 0, rest: 0, cd: 0,
+  gifts.push({ m, M, estela: Array.from({ length: G_GHOSTS }, () => new THREE.Vector4()), p: S3, v: V(0, 0, 0), w: V(Math.random() * 5 - 2.5, (9 + Math.random() * 7) * (Math.random() < 0.5 ? -1 : 1), 0), r, coins, age: 0, rest: 0, cd: 0,
     thr, tilt: (Math.random() - 0.5) * 0.35 });
 }
-function spark(pos, col = 0xffffff) { const sp = new THREE.Sprite(new THREE.SpriteMaterial(Object.assign({ map: glowTex, color: col }, ADD))); sp.position.copy(pos); scene.add(sp); sparks.push({ sp, age: 0 }); }
+function spark(pos, col = 0xffffff) { sparks.push({ p: pos.clone(), col: new THREE.Color(col), tam: 1, op: 1, age: 0 }); }
 const idle = d => !d.job && d.grp.visible;
 function startWalk(d, b, tx, k, extra) { const dir = Math.sign(tx - d.origin.x) || 1; d.job = Object.assign({ k, b0: b, tx }, extra || {}); d.setAct(bb => walkPose(bb, dir), k === 'entrar'); }
 /* ── MÁS ANIMACIONES (2026-11-24): saludo + reverencia, trofeo, sentarse en un regalo, duelo de guitarras, festejo ── */
@@ -2723,7 +2748,7 @@ function updatePair(P, b, dt) {
   if (s > 1.9) P.cx += P.dir * WALK_V * 0.8 * dt;
   P.L.origin.x = P.cx - P.off; P.R.origin.x = P.cx + P.off;
   const lift = sstep(0.7, 1.6, s); H.pos.set(lerp(H.from.x, P.cx, lift), lerp(H.from.y, 1.05, lift), lerp(H.from.z, P.gz, lift));
-  if (Math.abs(P.cx) - P.off - 0.5 > bounds.R) { g.pairHold = null; g.held = null; scene.remove(g.m); g.ghosts.forEach(sp => scene.remove(sp)); gifts.splice(gifts.indexOf(g), 1);
+  if (Math.abs(P.cx) - P.off - 0.5 > bounds.R) { g.pairHold = null; g.held = null; gifts.splice(gifts.indexOf(g), 1);
     for (const d of [P.L, P.R]) startWalk(d, b, d.slotX, 'volver'); }
 }
 function startMoonwalk(d, b) {                          // moonwalk de verdad: se desliza hacia atrás cruzando la pista
@@ -2926,7 +2951,7 @@ function director(b) {
           d.job = { k: 'agarrar', b0, g, side, mode, big, tidy: true };
           d.setAct(bb => { const s = clamp((bb - b0) / 1.3, 0, 1), c = s < 0.45 ? sstep(0, 0.45, s) : 1 - sstep(0.55, 1, s), p = pickPose(side, c, g.r);
             if (s > 0.5) { const h = mode === 'lanzar' ? [holdOut(g.r), -0.2, 0.3] : holdHands(g.r, big), k = sstep(0.5, 1, s); p.hL = lerp3(p.hL, h, k); p.hR = lerp3(p.hR, h, k); } return p; }); }
-        else if (j.k === 'llevar') { const g = j.g; g.held = null; scene.remove(g.m); g.ghosts.forEach(sp => scene.remove(sp)); gifts.splice(gifts.indexOf(g), 1); startWalk(d, b, d.slotX, 'volver'); }
+        else if (j.k === 'llevar') { const g = j.g; g.held = null; gifts.splice(gifts.indexOf(g), 1); startWalk(d, b, d.slotX, 'volver'); }
         else { d.job = null; d.endAct(); } }
       else d.origin.x += Math.sign(dx) * st;
     } else if (j.k === 'subir') { j.ph += dt * BPS * j.v / CLIMB_V; d.origin.y += j.v * dt * (0.6 + 0.4 * Math.sin(PI * fr(j.ph))) / 0.855;
@@ -2990,6 +3015,7 @@ function director(b) {
       if (b >= j.b0 + 2) { d.job = null; d.endAct(); } }
   }
   // física de los regalos
+  moverFila(dt);
   const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _wq = new THREE.Quaternion(), _wv = V(0, 0, 0);
   for (let k = gifts.length - 1; k >= 0; k--) { const g = gifts[k]; if (!g.claimed) g.age += dt; g.cd -= dt;
     if (g.pairHold) { g.p.copy(g.pairHold.pos); g.v.set(0, 0, 0); g.rest = 0; }   // entre dos muñecos
@@ -2998,20 +3024,20 @@ function director(b) {
       g.v.set(0, 0, 0); g.rest = 0;
     } else if (g.out) {                                       // lanzado fuera: vuela sin chocar y desaparece al salir
       g.v.y -= 9.8 * dt; g.p.addScaledVector(g.v, dt);
-      if (Math.abs(g.p.x) > bounds.R + 2 || g.p.y < -3) { scene.remove(g.m); g.ghosts.forEach(sp => scene.remove(sp)); gifts.splice(k, 1); continue; }
+      if (Math.abs(g.p.x) > bounds.R + 2 || g.p.y < -3) { gifts.splice(k, 1); continue; }
     } else if (g.thr) {                                       // en el aire, lanzado desde el celular
       const T = g.thr; T.t += dt; const t = Math.min(1, T.t / T.dur);
       g.p.copy(throwAt(T, t));
       const spd = g.p.distanceTo(throwAt(T, Math.max(0, t - 0.005))) / 0.005, gd = clamp(0.75 * g.r / Math.max(spd, 1e-3), 0.004, 0.045);   // estela pegada al regalo (como un barrido), también cuando cae rápido
-      g.ghosts.forEach((sp, i) => { const tk = t - (i + 1) * gd; sp.visible = tk > 0; if (tk > 0) { sp.position.copy(throwAt(T, tk)); sp.scale.setScalar(g.r * 2); } });
+      g.estela.forEach((e, i) => { const tk = t - (i + 1) * gd; if (tk > 0) { const q = throwAt(T, tk); e.set(q.x, q.y, q.z, 1); } else e.w = 0; });
       if (t >= 1) { const prev = throwAt(T, Math.max(0, 1 - 0.02)); g.v.copy(g.p).sub(prev).divideScalar(0.02 * T.dur); g.v.z = 0; g.v.x *= 0.3; g.v.y = clamp(g.v.y, -9, -2.5);   // sigue con la misma caída
-        g.thr = null; g.ghosts.forEach(sp => { scene.remove(sp); }); g.ghosts = []; }
+        g.thr = null; }
     } else {
       g.v.y -= 9.8 * dt; g.p.addScaledVector(g.v, dt);
-      for (const d of dancers) if (d.grp.visible && d.S && g.cd <= 0) { const n = g.p.clone().sub(d.S.H), L = n.length(), R = HEADR + g.r * 0.85;
+      for (const d of dancers) if (d.grp.visible && d.S && g.cd <= 0 && g.p.distanceToSquared(d.S.H) < (HEADR + g.r * 0.85) ** 2) { const n = g.p.clone().sub(d.S.H), L = n.length(), R = HEADR + g.r * 0.85;
         if (L < R) { n.divideScalar(L || 1); g.p.copy(d.S.H).addScaledVector(n, R); const vn = g.v.dot(n);
           if (vn < 0) { g.v.addScaledVector(n, -1.6 * vn); g.v.y = Math.max(g.v.y, 2.6); g.v.x += n.x * 1.2 + (Math.random() - 0.5); d.bump(clamp(-vn / 4 * Math.sqrt(g.r / G_R1), 0.5, 1.6)); g.cd = 0.25; g.w.multiplyScalar(1.5); spark(g.p.clone().addScaledVector(n, -g.r * 0.6), 0xfff1a8); } } }
-      for (let j = 0; j < k; j++) { const o = gifts[j]; if (o.thr || o.held || o.out) continue;      // se apilan sin atravesarse
+      for (let j = 0; j < k; j++) { const o = gifts[j]; if (o.thr || o.held || o.out || g.p.distanceToSquared(o.p) >= ((g.r + o.r) * 0.82) ** 2) continue;      // se apilan sin atravesarse
         const n = g.p.clone().sub(o.p), L = n.length(), R = (g.r + o.r) * 0.82; if (L >= R || L < 1e-4) continue;
         n.divideScalar(L); const push = (R - L) / 2; g.p.addScaledVector(n, push); o.p.addScaledVector(n, -push);
         const rv = g.v.clone().sub(o.v).dot(n); if (rv < 0) { g.v.addScaledVector(n, -rv * 0.6); o.v.addScaledVector(n, rv * 0.6); } }
@@ -3023,13 +3049,13 @@ function director(b) {
     const resting = !g.thr && !g.held && !g.out && g.p.y <= g.r * 1.02 && g.v.length() < 0.3; g.rest = resting ? g.rest + dt : 0;
     if (resting || g.held) {                                  // quieto (o en las manos): la ficha se para mirando a la cámara, un poco inclinada (como la pila de Rosas 7)
       _e.set(0, Math.atan2(cam.position.x - g.p.x, cam.position.z - g.p.z), g.tilt); _q.setFromEuler(_e); g.m.quaternion.slerp(_q, Math.min(1, dt * 6)); g.w.multiplyScalar(0.8);
-      if (!g.flat && g.m.quaternion.angleTo(_q) < 0.04) { g.flat = true; g.inner.children.forEach((c, i) => c.visible = c.material === g.face); }   // de frente: solo la cara (1 dibujo en vez de 6)
-    } else { if (g.flat) { g.flat = false; g.inner.children.forEach(c => c.visible = true); } const sp = g.w.length(); if (sp > 1e-3) { _wv.copy(g.w).divideScalar(sp); _wq.setFromAxisAngle(_wv, sp * dt); g.m.quaternion.premultiply(_wq); } g.w.multiplyScalar(g.thr ? 0.995 : 0.99); }
+      if (!g.flat && g.m.quaternion.angleTo(_q) < 0.04) g.flat = true;   // de frente: sin canto
+    } else { g.flat = false; const sp = g.w.length(); if (sp > 1e-3) { _wv.copy(g.w).divideScalar(sp); _wq.setFromAxisAngle(_wv, sp * dt); g.m.quaternion.premultiply(_wq); } g.w.multiplyScalar(g.thr ? 0.995 : 0.99); }
     g.m.position.copy(g.p);
     if (g.fade) g.fade += dt; const life = g.fade ? 1 - clamp(g.fade / 0.5, 0, 1) : 1 - sstep(G_LIFE - 1, G_LIFE, g.age);
     g.m.scale.setScalar(life * g.r);
-    if (life <= 0) { scene.remove(g.m); g.ghosts.forEach(sp => scene.remove(sp)); gifts.splice(k, 1); } }
-  for (let k = sparks.length - 1; k >= 0; k--) { const s = sparks[k]; s.age += dt; const q = s.age / 0.35; s.sp.scale.setScalar(0.2 + 0.9 * q); s.sp.material.opacity = 1 - q; if (q >= 1) { scene.remove(s.sp); sparks.splice(k, 1); } }
+    if (life <= 0) { gifts.splice(k, 1); } }
+  for (let k = sparks.length - 1; k >= 0; k--) { const s = sparks[k]; s.age += dt; const q = s.age / 0.35; s.tam = 0.2 + 0.9 * q; s.op = 1 - q; if (q >= 1) sparks.splice(k, 1); }
 }
 /* ── nombres, barras y avisos dibujados por la GPU ──
    Cada texto se escribe UNA vez en una textura y de ahí en más la GPU solo lo mueve (antes se volvía a escribir todo, 30 veces por segundo, con la CPU). */
@@ -3081,13 +3107,14 @@ function render(b) {
   if (OVL) director(b);
   // pista vacía (nadie bailando, sin regalos ni chispas): se dibuja UNA vez vacía y luego no se vuelve a dibujar
   // hasta que alguien entre (antes dibujaba la escena vacía 30 veces por segundo todo el live)
-  const idle = OVL && !GAL && !gifts.length && !sparks.length && !dancers.some(d => d.grp.visible);
+  const idle = OVL && !GAL && !gifts.length && !filaG.length && !sparks.length && !dancers.some(d => d.grp.visible);
   const luzDt = luzB === null ? 0 : clamp((b - luzB) / BPS, 0, 0.1); luzB = b; LUCES.cuadro(b, luzDt, OVL && dancers.some(d => d.grp.visible));
   const idleL = idle && !LUCES.viva(); if (idleL && idleDrawn) return;
   idleDrawn = idleL;
   MU.ordenar(dancers.filter(d => d.grp.visible).map(d => d.mu)); MU.pulso(Math.exp(-fr(b) * 5), b / BPS);
   for (const dn of dancers) if (dn.grp.visible) dn.draw(dn.animate(b));
   if (OVL) drawNames();
+  pintarRegalos();
   if (GAL) {
     renderer.setScissorTest(true); renderer.clear();
     cells.forEach(c => { renderer.setViewport(c.x, H - c.y - c.h, c.w, c.h); renderer.setScissor(c.x, H - c.y - c.h, c.w, c.h); renderer.render(scene, c.cam); });
@@ -3342,10 +3369,10 @@ function onGiftCoins(uid, name, pic, coins, giftName, giftId) {
 const GIFT_RANDOM = Q.get('regalos') !== 'donador';          // 2026-12-15: los regalos caen en lugares AL AZAR de la pista (?regalos=donador = hacia el bailarín de quien lo mandó)
 function launchGifts(p, src, coins, n) {
   const k = Math.min(n, 8);
-  if (GIFT_RANDOM) { for (let i = 0; i < k; i++) setTimeout(() => { const B = getBounds(); spawnGift(lerp(B.L + 0.5, B.R - 0.5, Math.random()), lerp(-0.9, 0.3, Math.random()), src || '🎁', coins); }, i * 140); return; }
+  if (GIFT_RANDOM) { for (let i = 0; i < k; i++) setTimeout(() => { const B = getBounds(); lanzarRegalo(lerp(B.L + 0.5, B.R - 0.5, Math.random()), lerp(-0.9, 0.3, Math.random()), src || '🎁', coins); }, i * 140); return; }
   for (let i = 0; i < k; i++) setTimeout(() => { const d = p && p.d, B = getBounds();
     const tx = d ? (d.job && d.job.k === 'entrar' ? d.slotX : d.origin.x) + (Math.random() - 0.5) * 0.15 : lerp(B.L + 0.5, B.R - 0.5, Math.random());
-    spawnGift(tx, d ? d.origin.z : 0, src || '🎁', coins); }, i * 140);
+    lanzarRegalo(tx, d ? d.origin.z : 0, src || '🎁', coins); }, i * 140);
 }
 const EMOJI = [[/🤸|mortal|flip/i, 'mortal'], [/🎸|🤘|guitarra|rock/i, 'guitarrazo'], [/🔥|salta|jump/i, 'salto'], [/🌀|gira|vuelta/i, 'giro'], [/💃|🕺|baila|dance/i, null], [/👏|aplaus/i, 'salto']];
 function onEmoji(uid, name, pic, text) {

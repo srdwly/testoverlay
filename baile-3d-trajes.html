@@ -2539,12 +2539,12 @@ async function traerImg(src, tex) { try { const r = await fetch(src); if (!r.ok)
   catch (e) { try { const im = new Image(); im.crossOrigin = 'anonymous'; im.src = src; await im.decode(); tex.image = im; } catch (e2) { tex.image = emojiImg('🎁'); } } tex.needsUpdate = true; }
 function giftMats(src) { const clave = /^https?:/.test(src) ? src.replace(/^https?:\/\/[^/]+|\?.*$/g, '') : src;      // el mismo regalo llega con enlaces de distinto servidor o firma
   let M = gTex.get(clave); if (M) return M;
-  if (gTex.size >= G_IMGS) for (const [k, v] of gTex) if (!gifts.some(g => g.M === v)) { soltarImg(v); gTex.delete(k); break; }
+  if (gTex.size >= G_IMGS) for (const [k, v] of gTex) if (!gifts.some(g => g.M === v) && !v.lluvia.m.visible) { soltarImg(v); gTex.delete(k); break; }
   const tex = src.length <= 3 ? new THREE.CanvasTexture(emojiImg(src)) : new THREE.Texture(); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; if (src.length > 3) traerImg(src, tex);
   const im = (geo, o) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial(Object.assign({ map: tex, alphaTest: 0.45 }, o)), G_CAP); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.visible = false; scene.add(m); return m; };
-  M = { tex, cara: im(gCara, { vertexColors: true }), canto: im(gCanto, { color: 0x5b4232, side: THREE.DoubleSide }), estela: mallaBrillo(tex, G_CAP * G_GHOSTS, {}) }; M.estela.m.renderOrder = 1;
+  M = { tex, cara: im(gCara, { vertexColors: true }), canto: im(gCanto, { color: 0x5b4232, side: THREE.DoubleSide }), estela: mallaBrillo(tex, G_CAP * G_GHOSTS, {}), lluvia: mallaLluvia(tex) }; M.estela.m.renderOrder = 1;
   gTex.set(clave, M); return M; }
-function soltarImg(M) { for (const m of [M.cara, M.canto, M.estela.m]) { scene.remove(m); m.material.dispose(); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); } M.tex.dispose(); }
+function soltarImg(M) { for (const m of [M.cara, M.canto, M.estela.m, M.lluvia.m]) { scene.remove(m); m.material.dispose(); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); } M.tex.dispose(); }
 const chispas = mallaBrillo(glowTex, 160, ADD), BLANCO = new THREE.Color(1, 1, 1), _m0 = new THREE.Matrix4().makeScale(0, 0, 0), _p0 = new THREE.Vector3(); let gCaliente = false, gPintado = false;
 function pintarRegalos() {                                   // una vez por cuadro, después de mover todo
   if (!gifts.length && !sparks.length && gCaliente && !gPintado) return; gPintado = gifts.length > 0 || sparks.length > 0 || !gCaliente;
@@ -2553,11 +2553,36 @@ function pintarRegalos() {                                   // una vez por cuad
   let turno = -200; for (const g of ord) { const M = g.M; if (M.cara.count >= G_CAP) continue; if (!M.cara.count) { M.cara.renderOrder = turno++; M.canto.renderOrder = M.cara.renderOrder + 100; } g.m.updateMatrix(); M.cara.setMatrixAt(M.cara.count++, g.m.matrix); if (!g.flat) M.canto.setMatrixAt(M.canto.count++, g.m.matrix); }
   for (let k = ord.length - 1; k >= 0; k--) { const g = ord[k]; if (g.thr) for (let i = 0; i < nE; i++) if (g.estela[i].w > 0) g.M.estela.poner(g.estela[i], g.r * 2, BLANCO, 0.12 * (3 - i)); }
   for (const s of sparks) chispas.poner(s.p, s.tam, s.col, s.op);
-  if (!gCaliente) { gCaliente = true; const M = giftMats('🌹'); M.cara.setMatrixAt(M.cara.count++, _m0); M.canto.setMatrixAt(M.canto.count++, _m0); M.estela.poner(_p0, 0, BLANCO, 0); chispas.poner(_p0, 0, BLANCO, 0); renderer.compile(scene, cam); }   // al abrir se dibuja uno invisible: así la placa de video prepara todo antes del primer regalo
+  if (!gCaliente) { gCaliente = true; const M = giftMats('🌹'); M.cara.setMatrixAt(M.cara.count++, _m0); M.canto.setMatrixAt(M.canto.count++, _m0); M.estela.poner(_p0, 0, BLANCO, 0); chispas.poner(_p0, 0, BLANCO, 0); M.lluvia.poner([0, 0, 0, 0], [0, 1, 0.5, 1], [0, 0, 0, 0], [0, 0, 0, 0]); lluFin = 0.1; renderer.compile(scene, cam); }   // al abrir se dibuja uno invisible: así la placa de video prepara todo antes del primer regalo
   for (const M of gTex.values()) { for (const m of [M.cara, M.canto]) { m.visible = m.count > 0; if (m.visible) m.instanceMatrix.needsUpdate = true; } M.estela.listo(); } chispas.listo(); }
+/* ── LLUVIA DE REGALOS BARATOS (2026-12-25) ── cuando mandan muchos regalos de hasta ?lluvia= monedas (9) no esperan en la fila ni se saltan: salen todos.
+   Hacen el mismo arco desde el celular, pero sin pasar pegados a la cámara; caen, rebotan y se van a los pocos segundos. La placa de video calcula todo el
+   movimiento: la CPU solo anota cada regalo una vez, y cada imagen distinta es UN dibujo aunque caigan cientos. ?lluvia=0 la apaga */
+const L_MAX = num('lluvia', 9), L_AIRE = 4, L_CAP = 400, L_NEAR = 3.5, uLlu = { value: 0 }; let lluFin = -1;
+const gFicha = planoG([[0.5 * G_TH, 0xffffff], [-0.502 * G_TH, 0xd9d3e0, true], ...Array.from({ length: G_LAYERS }, (_, i) => [(i / G_LAYERS - 0.5) * G_TH, 0x5b4232])], true);
+function mallaLluvia(tex) { const g = new THREE.InstancedBufferGeometry(); for (const n of ['position', 'uv', 'color']) g.setAttribute(n, gFicha.getAttribute(n)); g.setIndex(gFicha.index); g.instanceCount = 0;
+  const A = ['aA', 'aB', 'aC', 'aD'].map(n => { const q = new THREE.InstancedBufferAttribute(new Float32Array(L_CAP * 4), 4); q.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, q); return q; });
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, uT: uLlu }, side: THREE.DoubleSide, vertexShader: `
+    attribute vec3 color; attribute vec4 aA, aB, aC, aD; uniform float uT; varying vec2 vU; varying vec3 vC;   // aA: x de salida, x e y de llegada (pantalla), altura · aB: inicio, duración, cima, distancia · aC: lugar en el piso, radio · aD: eje, giro, inclinación, cuánto se queda
+    void main() { vU = uv; vC = color; float s = uT - aB.x, t = s / aB.y, u = s - aB.y, k = 1.0 - smoothstep(aD.w, aD.w + 0.45, u), g = aD.z; vec3 v;
+      if (s < 0.0 || k <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      if (t < 1.0) { float q = 1.0 - min(1.0, t / aB.z * 0.8), c = 1.0 - t / aB.z, f = (t - aB.z) / (1.0 - aB.z), e = 1.0 - t;
+        vec2 n = vec2(mix(aA.x, aA.y, 1.0 - q * q), t < aB.z ? mix(-1.25, aA.w, 1.0 - c * c) : mix(aA.w, aA.z, f * f));
+        v = normalize(vec3((n + projectionMatrix[2].xy) / vec2(projectionMatrix[0][0], projectionMatrix[1][1]), -1.0)) * aB.w / (1.0 + ${L_NEAR.toFixed(1)} * e * e * e); }
+      else { float b = u < 0.38 ? u / 0.38 * (1.0 - u / 0.38) * 1.5 : u < 0.6 ? (u - 0.38) / 0.22 * (1.0 - (u - 0.38) / 0.22) * 0.45 : 0.0; v = (viewMatrix * vec4(aC.xyz + vec3(0.0, b, 0.0), 1.0)).xyz; }
+      float a = max(0.0, 1.0 - t) * aD.y, ca = cos(a), sa = sin(a), cg = cos(g), sg = sin(g); vec3 p = position * aC.w * k, x = vec3(cos(aD.x), sin(aD.x), 0.0); p.xy = mat2(cg, sg, -sg, cg) * p.xy;
+      p = p * ca + cross(x, p) * sa + x * dot(x, p) * (1.0 - ca); gl_Position = projectionMatrix * vec4(v + p, 1.0); }`,
+    fragmentShader: 'uniform sampler2D map; varying vec2 vU; varying vec3 vC; void main() { vec4 c = texture2D(map, vU); if (c.a < 0.45) discard; gl_FragColor = vec4(c.rgb * vC, 1.0);\n#include <colorspace_fragment>\n}' }));
+  m.frustumCulled = false; m.visible = false; scene.add(m); let n = 0;
+  return { m, fin: -1, poner(a, b, c, d) { const k = n++ % L_CAP; [a, b, c, d].forEach((v, i) => { A[i].setXYZW(k, ...v); A[i].needsUpdate = true; }); g.instanceCount = Math.min(n, L_CAP); this.fin = Math.max(this.fin, b[0] + b[1] + d[3] + 0.5); m.visible = true; } }; }
+function llover(x, src, coins) { const M = giftMats(src).lluvia, R = Math.random, r = gSize(coins) * 0.78, z = R() < 0.3 ? lerp(0.25, FRONT_Z, R()) : lerp(-1.3, -0.5, R()), T = V(x, r, z), D = cam.position.distanceTo(T), n = T.clone().project(cam);   // delante o detrás de los muñecos, no a través
+  M.poner([(R() - 0.5) * 1.1, n.x, n.y, 0.3 + R() * 0.55], [uLlu.value, 1.35 + R() * 0.45, 0.4 + R() * 0.1, D], [x, r, z, r], [R() * PI, (1 + Math.floor(R() * 3)) * TAU * (R() < 0.5 ? -1 : 1), (R() - 0.5) * 0.6, 1.8 + R() * 1.6]); lluFin = Math.max(lluFin, M.fin); }
+const lloviendo = () => lluFin > uLlu.value;
+function moverLluvia(dt) { if (!lloviendo()) return; uLlu.value += dt; for (const M of gTex.values()) if (M.lluvia.m.visible && M.lluvia.fin <= uLlu.value) M.lluvia.m.visible = false; }
 // fila de salida: si hay muchos en el aire, los demás esperan su turno; con la fila llena se salta el más barato (sus monedas y su tiempo ya contaron)
 const G_PASO = 0.12, filaG = []; let filaT = 0; const enAire = () => { let n = 0; for (const g of gifts) if (g.thr) n++; return n; };
-function lanzarRegalo(x, z, src, coins) { if (!filaG.length && filaT <= 0 && enAire() < G_AIRE) { filaT = G_PASO; return spawnGift(x, z, src, coins); } filaG.push([x, z, src, coins]);
+function lanzarRegalo(x, z, src, coins) { if (coins <= L_MAX && (filaG.length || filaT > 0 || enAire() >= L_AIRE)) return llover(x, src, coins);
+  if (!filaG.length && filaT <= 0 && enAire() < G_AIRE) { filaT = G_PASO; return spawnGift(x, z, src, coins); } filaG.push([x, z, src, coins]);
   if (filaG.length > G_COLA) { let k = 0; filaG.forEach((f, i) => { if (f[3] < filaG[k][3]) k = i; }); filaG.splice(k, 1); } }
 function moverFila(dt) { filaT -= dt; if (filaG.length && filaT <= 0 && enAire() < G_AIRE) { filaT = G_PASO; spawnGift(...filaG.shift()); }
   let sobra = -G_MAXN; for (const g of gifts) if (!g.thr && !g.fade && !g.out) sobra++; if (sobra > 0) for (const g of gifts) if (!g.thr && !g.fade && !g.out && !g.claimed && !g.held) { g.fade = 0.001; if (!--sobra) break; } }   // en el piso, máximo ?maxregalos=: se van los más viejos
@@ -3015,7 +3040,7 @@ function director(b) {
       if (b >= j.b0 + 2) { d.job = null; d.endAct(); } }
   }
   // física de los regalos
-  moverFila(dt);
+  moverFila(dt); moverLluvia(dt);
   const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _wq = new THREE.Quaternion(), _wv = V(0, 0, 0);
   for (let k = gifts.length - 1; k >= 0; k--) { const g = gifts[k]; if (!g.claimed) g.age += dt; g.cd -= dt;
     if (g.pairHold) { g.p.copy(g.pairHold.pos); g.v.set(0, 0, 0); g.rest = 0; }   // entre dos muñecos
@@ -3107,7 +3132,7 @@ function render(b) {
   if (OVL) director(b);
   // pista vacía (nadie bailando, sin regalos ni chispas): se dibuja UNA vez vacía y luego no se vuelve a dibujar
   // hasta que alguien entre (antes dibujaba la escena vacía 30 veces por segundo todo el live)
-  const idle = OVL && !GAL && !gifts.length && !filaG.length && !sparks.length && !dancers.some(d => d.grp.visible);
+  const idle = OVL && !GAL && !gifts.length && !filaG.length && !lloviendo() && !sparks.length && !dancers.some(d => d.grp.visible);
   const luzDt = luzB === null ? 0 : clamp((b - luzB) / BPS, 0, 0.1); luzB = b; LUCES.cuadro(b, luzDt, OVL && dancers.some(d => d.grp.visible));
   const idleL = idle && !LUCES.viva(); if (idleL && idleDrawn) return;
   idleDrawn = idleL;
@@ -3368,11 +3393,11 @@ function onGiftCoins(uid, name, pic, coins, giftName, giftId) {
 }
 const GIFT_RANDOM = Q.get('regalos') !== 'donador';          // 2026-12-15: los regalos caen en lugares AL AZAR de la pista (?regalos=donador = hacia el bailarín de quien lo mandó)
 function launchGifts(p, src, coins, n) {
-  const k = Math.min(n, 8);
-  if (GIFT_RANDOM) { for (let i = 0; i < k; i++) setTimeout(() => { const B = getBounds(); lanzarRegalo(lerp(B.L + 0.5, B.R - 0.5, Math.random()), lerp(-0.9, 0.3, Math.random()), src || '🎁', coins); }, i * 140); return; }
+  const k = Math.min(n, coins <= L_MAX ? 100 : 8), cada = Math.min(140, 4000 / k);   // un combo largo de regalos baratos sale entero, en 4 segundos como mucho
+  if (GIFT_RANDOM) { for (let i = 0; i < k; i++) setTimeout(() => { const B = getBounds(); lanzarRegalo(lerp(B.L + 0.5, B.R - 0.5, Math.random()), lerp(-0.9, 0.3, Math.random()), src || '🎁', coins); }, i * cada); return; }
   for (let i = 0; i < k; i++) setTimeout(() => { const d = p && p.d, B = getBounds();
     const tx = d ? (d.job && d.job.k === 'entrar' ? d.slotX : d.origin.x) + (Math.random() - 0.5) * 0.15 : lerp(B.L + 0.5, B.R - 0.5, Math.random());
-    lanzarRegalo(tx, d ? d.origin.z : 0, src || '🎁', coins); }, i * 140);
+    lanzarRegalo(tx, d ? d.origin.z : 0, src || '🎁', coins); }, i * cada);
 }
 const EMOJI = [[/🤸|mortal|flip/i, 'mortal'], [/🎸|🤘|guitarra|rock/i, 'guitarrazo'], [/🔥|salta|jump/i, 'salto'], [/🌀|gira|vuelta/i, 'giro'], [/💃|🕺|baila|dance/i, null], [/👏|aplaus/i, 'salto']];
 function onEmoji(uid, name, pic, text) {

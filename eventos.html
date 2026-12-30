@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Eventos importantes del live</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; background: #15161a; color: #eee; margin: 0; padding: 18px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .nota { color: #aaa; font-size: 13px; max-width: 900px; }
+  .estado { margin: 10px 0 12px; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 12px; background: #444; margin: 0 6px 6px 0; font-size: 14px; }
+  .ok { background: #1f7a3a; } .mal { background: #8a2b2b; } .warn { background: #8a6a12; }
+  button { font: inherit; padding: 7px 13px; margin: 0 6px 6px 0; border: 0; border-radius: 6px; background: #c0392b; color: #fff; cursor: pointer; }
+  button.gris { background: #555; } button.peq { padding: 3px 9px; font-size: 13px; }
+  .filtros label { margin-right: 14px; font-size: 14px; color: #ccc; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; background: #1d1f25; border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #2a2d35; vertical-align: top; font-size: 14px; }
+  th { background: #262932; color: #bbb; font-weight: 600; }
+  tr.donador td:first-child { border-left: 4px solid #f5b041; }
+  tr.club td:first-child { border-left: 4px solid #ff6f7d; }
+  tr.fuera { opacity: .6; }
+  .tipo-d { color: #f5b041; font-weight: 700; } .tipo-c { color: #ff8f9a; font-weight: 700; }
+  .niv { font-size: 17px; font-weight: 700; white-space: nowrap; }
+  .sub { color: #999; font-size: 12px; }
+  .clip-ok { color: #7dff8a; } .clip-mal { color: #ff9b8a; } .clip-esp { color: #ffd76a; }
+  #obsbox { display: none; margin: 6px 0 10px; padding: 10px; background: #2a2416; border-radius: 8px; }
+  #obsbox input { font: inherit; padding: 5px 8px; border-radius: 5px; border: 1px solid #666; background: #111; color: #eee; }
+  details { margin-top: 16px; color: #bbb; } pre { white-space: pre-wrap; font-size: 12px; background: #111; padding: 8px; border-radius: 6px; max-height: 300px; overflow: auto; }
+  #vacio { padding: 20px; color: #888; text-align: center; }
+</style>
+</head>
+<body>
+<h1>⭐ Eventos importantes del live</h1>
+<div class="nota">
+  Déjala abierta en Chrome durante el live (como manos.html), una sola pestaña. Anota con fecha y hora cada
+  <b style="color:#f5b041">subida de nivel de donador</b> (el nivel de regalos de TikTok) y cada
+  <b style="color:#ff8f9a">subida de nivel del club de fans</b>. Si OBS tiene activado el Búfer de repetición,
+  guarda un clip del momento; con "Ver con chat" lo reproduces con el chat de ese momento al lado y puedes exportarlo.
+  Agrega <b>#obspass=TU_CONTRASEÑA</b> al final del enlace.
+</div>
+
+<div class="estado">
+  <span id="sTik" class="pill mal">TikFinity: sin conexión</span>
+  <span id="sObs" class="pill mal">OBS: sin conexión</span>
+  <span id="sBuf" class="pill">Búfer de repetición: ?</span>
+  <span id="sRec" class="pill">Grabación OBS: ?</span>
+  <span class="pill">Live desde: <b id="sLive">-</b></span>
+  <span class="pill">Personas conocidas: <b id="sUsers">0</b></span>
+</div>
+<div id="obsbox">
+  OBS pide contraseña: <input id="pass" type="password" placeholder="contraseña del WebSocket de OBS">
+  <button id="save" class="peq">Guardar</button>
+</div>
+
+<div>
+  <button id="csv">Descargar lista (Excel)</button>
+  <button id="json" class="gris">Descargar todo (respaldo)</button>
+  <button id="probar" class="gris">Probar guardado de clip</button>
+  <button id="limpiar" class="gris">Borrar lista…</button>
+</div>
+<div class="filtros">
+  <label><input type="checkbox" id="fD" checked> Donador</label>
+  <label><input type="checkbox" id="fC" checked> Club de fans</label>
+  <label><input type="checkbox" id="fF"> Mostrar también las que subieron fuera de mi live</label>
+</div>
+
+<table>
+  <thead><tr><th>Fecha y hora</th><th>Quién</th><th>Qué subió</th><th>Momento</th><th>Clip</th><th></th></tr></thead>
+  <tbody id="tb"></tbody>
+</table>
+<div id="vacio">Todavía no hay subidas anotadas. La primera vez que ve a alguien solo aprende su nivel; avisa cuando ese nivel sube.</div>
+
+<details><summary>Diagnóstico (si algo no anda, cópialo y pásamelo)</summary>
+  <button id="diag" class="peq gris">Copiar diagnóstico</button>
+  <pre id="raw"></pre>
+</details>
+
+<script>
+/* ===== Opciones por URL =====
+   ws=     TikFinity (ws://localhost:21213/)
+   obs=    OBS WebSocket (ws://localhost:4455), contraseña en #obspass=
+   antes=  segundos de chat guardados antes del momento (90)
+   despues= segundos que espera tras el regalo antes de guardar el clip (20)
+   clipclub=0  no guardar clip en subidas de club de fans (sí se anotan)
+   buffer=0    no pedir clips a OBS
+*/
+const Q = new URLSearchParams(location.search), H = new URLSearchParams(location.hash.slice(1));
+const CFG = {
+  ws: Q.get('ws') || 'ws://localhost:21213/',
+  obs: Q.get('obs') || 'ws://localhost:4455',
+  antes: +(Q.get('antes') || 90),
+  despues: +(Q.get('despues') || 20),
+  clipClub: Q.get('clipclub') !== '0',
+  buffer: Q.get('buffer') !== '0',
+};
+const NOW = () => Date.now();
+const KEY = 'eventosLive_v1';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const p2 = n => String(n).padStart(2, '0');
+const fecha = t => new Date(t).toLocaleString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const dur = ms => { const s = Math.max(0, Math.round(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ' h ' : '') + m + ' min ' + p2(s % 60) + ' s'; };
+const tc = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return p2(Math.floor(s / 3600)) + ':' + p2(Math.floor(s / 60) % 60) + ':' + p2(s % 60); };
+
+/* ===== Estado guardado =====
+   U: niveles conocidos por persona (se guarda entre lives)
+   E: eventos anotados
+   live: inicio del live actual (nuevo tras 10 min sin actividad) */
+let S = { U: {}, E: [], live: { inicio: 0, ult: 0 } };
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.U && Array.isArray(s.E)) S = Object.assign(S, s); } catch (e) {}
+let saveT = null;
+function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { console.warn('No se pudo guardar', e); } }, 400); }
+
+/* chat y regalos recientes (solo en memoria; se copian al evento) */
+const RECIENTE = []; const MAXREC = 15 * 60 * 1000;
+function reciente(o) { RECIENTE.push(o); const lim = NOW() - MAXREC; while (RECIENTE.length && RECIENTE[0].t < lim) RECIENTE.shift(); }
+
+/* ===== Lectura de niveles (misma lógica que ranking.html) ===== */
+const num = v => { const n = parseInt(v, 10); return n > 0 && n < 1000 ? n : 0; };
+const digits = t => { const m = String(t || '').match(/(?:^|\D)(\d{1,3})(?:\D|$)/); return m ? num(m[1]) : 0; };
+function badges(d) { const src = d.user || {}; return d.userBadges || src.userBadges || src.badges || []; }
+function nivelClub(d) {
+  const src = d.user || {};
+  let lv = num(d.teamMemberLevel ?? src.teamMemberLevel) || num(d.fansClubLevel ?? d.fanClubLevel ?? d.fansLevel);
+  for (const o of [d, src, d.userDetails || {}]) {
+    if (lv) break;
+    const fc = o.fansClub || o.fanClub || o.fansClubMember;
+    if (fc) lv = num(fc.data?.level ?? fc.level) || num(Object.values(fc.preferData || {})[0]?.level);
+  }
+  if (!lv) for (const b of badges(d)) {
+    if (!b) continue;
+    const txt = JSON.stringify(b).toLowerCase();
+    const isFan = b.badgeSceneType === 10 || b.sceneType === 10 || /fans?_?club|fansclub|fan_level|fans_level|team_?member|fans_badge|\/fans?_/.test(txt);
+    if (!isFan) continue;
+    lv = num(b.level) || digits(b.text || b.label || b.content || b.str || b.name || b.displayText) || digits((b.url || '').split('/').pop());
+    if (lv) break;
+  }
+  return lv;
+}
+/* Nivel de donador = nivel de regalos de TikTok (insignia de escena 8). */
+function nivelDonador(d) {
+  const src = d.user || {};
+  let lv = num(d.gifterLevel ?? src.gifterLevel ?? d.payGrade?.level ?? src.payGrade?.level);
+  if (!lv) for (const b of badges(d)) {
+    if (!b) continue;
+    const txt = JSON.stringify(b).toLowerCase();
+    const isG = b.badgeSceneType === 8 || b.sceneType === 8 || /grade_badge|gifter|pay_?grade|user_level/.test(txt);
+    if (!isG) continue;
+    lv = num(b.level) || digits(b.text || b.label || b.content || b.str || b.displayText) || digits((b.url || '').split('/').pop());
+    if (lv) break;
+  }
+  return lv;
+}
+function quien(d) {
+  const src = d.user || {};
+  const handle = String(d.uniqueId || src.uniqueId || src.displayId || '').replace(/^@/, '').toLowerCase();
+  const id = String(d.userId || src.userId || src.id || '');
+  const key = id ? 'id:' + id : (handle ? '@' + handle : '');
+  const nombre = d.nickname || src.nickname || handle || 'anónimo';
+  const foto = d.profilePictureUrl || src.profilePictureUrl || '';
+  return { key, handle, nombre, foto };
+}
+
+/* ===== Live actual ===== */
+function tocarLive(t) {
+  if (!S.live.inicio || t - S.live.ult > 10 * 60 * 1000) { S.live = { inicio: t, ult: t, id: 'L' + t }; }
+  S.live.ult = t;
+}
+
+/* ===== Proceso de cada evento de TikFinity ===== */
+const DIAG = { eventos: {}, conDonador: 0, conClub: 0, ejemplo: null, ultimo: null };
+function procesar(ev, d, desdeLista) {
+  const t = NOW();
+  const w = quien(d);
+  if (!w.key) return;
+  if (!desdeLista) tocarLive(t);
+  const u = S.U[w.key] || (S.U[w.key] = { n: w.nombre, h: w.handle, g: 0, c: 0, tg: 0, tc: 0 });
+  if (w.nombre && w.nombre !== 'anónimo') u.n = w.nombre;
+  if (w.handle) u.h = w.handle;
+  if (w.foto) u.f = w.foto;
+  const vistoAntes = u.vt || 0;       // última vez que se le vio (con el nivel viejo)
+  u.vt = t;
+
+  // regalo: se recuerda para saber en qué momento subió
+  if (ev === 'gift' && !desdeLista) {
+    const fin = d.giftType !== 1 || d.repeatEnd;  // racha: cuenta al terminar
+    const mon = (d.diamondCount || 0) * (d.repeatCount || 1);
+    reciente({ t, tipo: 'regalo', nombre: u.n, texto: `${d.giftName || 'regalo'} x${d.repeatCount || 1}`, mon });
+    if (fin) { u.ultRegalo = { t, live: S.live.id, regalo: d.giftName || 'regalo', x: d.repeatCount || 1, mon }; }
+    if (!u.primerRegalo || u.primerRegalo.live !== S.live.id) u.primerRegalo = { t, live: S.live.id };
+  }
+
+  const g = nivelDonador(d), c = nivelClub(d);
+  if (g) DIAG.conDonador++;
+  if (c) DIAG.conClub++;
+  if (g) revisar(u, 'donador', 'g', g, t, vistoAntes);
+  if (c) revisar(u, 'club', 'c', c, t, vistoAntes);
+  save();
+}
+function revisar(u, tipo, campo, nuevo, t, antesVisto) {
+  const viejo = u[campo] || 0;
+  if (nuevo <= viejo) return;          // igual o menor: nada (se queda el más alto visto)
+  u[campo] = nuevo;
+  if (!viejo) return;                  // primera vez que se le ve: solo se aprende
+  // ¿Subió en mi live? Donador: mandó regalo en este live. Club: ya lo vimos en este live con el nivel viejo.
+  let enLive, ancla = t, regalo = null;
+  if (tipo === 'donador') {
+    const r = u.ultRegalo;
+    enLive = !!(r && r.live === S.live.id);
+    if (enLive) { ancla = r.t; regalo = `${r.regalo} x${r.x} (${r.mon} monedas)`; }
+  } else {
+    enLive = !!(antesVisto && antesVisto >= S.live.inicio);
+  }
+  anotar({ tipo, quien: u.n, handle: u.h, foto: u.f || '', de: viejo, a: nuevo, t, ancla, regalo, enLive, liveInicio: S.live.inicio, vistoAntes: antesVisto || 0 });
+}
+
+function anotar(e) {
+  e.id = 'e' + e.t + Math.random().toString(36).slice(2, 6);
+  e.minLive = e.liveInicio ? e.ancla - e.liveInicio : 0;
+  e.chat = RECIENTE.filter(m => m.t >= e.ancla - CFG.antes * 1000).map(m => ({ ...m }));
+  e.clip = { estado: 'no' };
+  S.E.push(e);
+  if (e.enLive) {
+    recTimecode(e);
+    if (CFG.buffer && (e.tipo === 'donador' || CFG.clipClub)) pedirClip(e);
+  }
+  save(); pintar();
+}
+/* el chat que llega DESPUÉS del momento también se suma al evento (hasta 60 s después) */
+function sumarChatPosterior(m) {
+  for (const e of S.E) if (e.enLive && m.t <= e.ancla + 60000 && m.t > e.ancla - CFG.antes * 1000 && e.t > NOW() - 120000) {
+    if (!e.chat.some(x => x.t === m.t && x.texto === m.texto && x.nombre === m.nombre)) e.chat.push({ ...m });
+  }
+}
+
+/* ===== OBS: búfer de repetición y grabación ===== */
+let obsWs = null, obsReady = false, obsReq = 0, obsTimer = null, obsPass = H.get('obspass') || localStorage.getItem('eventos-obspass') || localStorage.getItem('manos-obspass') || '';
+const pend = new Map();
+function obsCall(requestType, requestData = {}, timeout = 6000) {
+  return new Promise((res, rej) => {
+    if (!obsReady) return rej(new Error('OBS no conectado'));
+    const requestId = 'e' + (++obsReq);
+    const to = setTimeout(() => { pend.delete(requestId); rej(new Error('OBS no respondió')); }, timeout);
+    pend.set(requestId, { res, rej, to });
+    obsWs.send(JSON.stringify({ op: 6, d: { requestType, requestId, requestData } }));
+  });
+}
+async function sha256b64(s) { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return btoa(String.fromCharCode(...new Uint8Array(h))); }
+function pill(id, txt, cls) { const el = $(id); el.textContent = txt; el.className = 'pill ' + (cls || ''); }
+function connectObs() {
+  clearTimeout(obsTimer);
+  try { obsWs && obsWs.close(); } catch (e) {}
+  obsReady = false; pill('sObs', 'OBS: conectando…', 'warn');
+  let ws; try { ws = obsWs = new WebSocket(CFG.obs); } catch (e) { pill('sObs', 'OBS: dirección inválida', 'mal'); return; }
+  ws.onmessage = async (m) => {
+    let msg; try { msg = JSON.parse(m.data); } catch (e) { return; }
+    if (msg.op === 0) {
+      const d = { rpcVersion: 1, eventSubscriptions: 64 }, au = msg.d.authentication;   // 64 = eventos de salidas
+      if (au) {
+        if (!obsPass) { pill('sObs', 'OBS: pide contraseña', 'mal'); $('obsbox').style.display = 'block'; ws.close(); return; }
+        d.authentication = await sha256b64(await sha256b64(obsPass + au.salt) + au.challenge);
+      }
+      ws.send(JSON.stringify({ op: 1, d }));
+    } else if (msg.op === 2) { obsReady = true; $('obsbox').style.display = 'none'; pill('sObs', 'OBS: conectado ✓', 'ok'); estadoObs(); }
+    else if (msg.op === 5) {
+      const ty = msg.d.eventType, ed = msg.d.eventData || {};
+      if (ty === 'ReplayBufferStateChanged' || ty === 'RecordStateChanged') estadoObs();
+      if (ty === 'ReplayBufferSaved' && ed.savedReplayPath) clipGuardado(ed.savedReplayPath);
+    }
+    else if (msg.op === 7 && pend.has(msg.d.requestId)) {
+      const p = pend.get(msg.d.requestId); pend.delete(msg.d.requestId); clearTimeout(p.to);
+      msg.d.requestStatus?.result ? p.res(msg.d.responseData || {}) : p.rej(new Error(msg.d.requestStatus?.comment || 'error ' + msg.d.requestStatus?.code));
+    }
+  };
+  ws.onclose = (e) => {
+    if (ws !== obsWs) return;
+    obsReady = false;
+    if (e.code === 4009) { pill('sObs', 'OBS: contraseña incorrecta', 'mal'); $('obsbox').style.display = 'block'; }
+    else if (!/contraseña/.test($('sObs').textContent)) pill('sObs', 'OBS: sin conexión (¿abierto y con WebSocket?)', 'mal');
+    obsTimer = setTimeout(connectObs, 4000);
+  };
+  ws.onerror = () => {};
+}
+let bufActivo = false, recActivo = false;
+async function estadoObs() {
+  if (!obsReady) return;
+  try { const r = await obsCall('GetReplayBufferStatus'); bufActivo = !!r.outputActive; pill('sBuf', bufActivo ? 'Búfer de repetición: activo ✓' : 'Búfer de repetición: apagado', bufActivo ? 'ok' : 'warn'); }
+  catch (e) { bufActivo = false; pill('sBuf', 'Búfer de repetición: no activado en Ajustes de OBS', 'mal'); }
+  try { const r = await obsCall('GetRecordStatus'); recActivo = !!r.outputActive; pill('sRec', recActivo ? 'Grabación OBS: grabando ●' : 'Grabación OBS: no graba', recActivo ? 'ok' : ''); }
+  catch (e) { recActivo = false; }
+}
+setInterval(estadoObs, 30000);
+/* si OBS está grabando el live completo, se anota en qué minuto de la grabación quedó */
+async function recTimecode(e) {
+  if (!obsReady) return;
+  try {
+    const r = await obsCall('GetRecordStatus');
+    if (!r.outputActive) return;
+    e.rec = { ms: Math.max(0, (r.outputDuration || 0) - (NOW() - e.ancla)), visto: NOW() };
+    save(); pintar();
+  } catch (err) {}
+}
+/* clip: espera unos segundos después del regalo para que entre la reacción, y guarda el búfer */
+let colaClip = [], guardando = false;
+async function pedirClip(e) {
+  if (!obsReady) { e.clip = { estado: 'mal', por: 'OBS no conectado' }; save(); pintar(); return; }
+  if (!bufActivo) await estadoObs();
+  if (!bufActivo) {
+    try { await obsCall('StartReplayBuffer'); await new Promise(r => setTimeout(r, 1500)); await estadoObs(); } catch (err) {}
+    if (!bufActivo) { e.clip = { estado: 'mal', por: 'el Búfer de repetición de OBS está apagado' }; save(); pintar(); return; }
+    e.clip = { estado: 'mal', por: 'el búfer recién se encendió: no alcanzó a grabar ese momento' }; save(); pintar(); return;
+  }
+  const espera = Math.max(0, e.ancla + CFG.despues * 1000 - NOW());
+  e.clip = { estado: 'esp', guardarEn: NOW() + espera }; save(); pintar();
+  setTimeout(() => { colaClip.push(e.id); guardarSiguiente(); }, espera);
+}
+async function guardarSiguiente() {
+  if (guardando || !colaClip.length) return;
+  guardando = true;
+  const ids = colaClip.splice(0);           // varios eventos juntos → un solo clip
+  const t = NOW();
+  for (const id of ids) { const e = S.E.find(x => x.id === id); if (e) e.clip = { estado: 'esp', pedido: t }; }
+  esperandoClip = { ids, t };
+  try { await obsCall('SaveReplayBuffer'); }
+  catch (err) { for (const id of ids) { const e = S.E.find(x => x.id === id); if (e) e.clip = { estado: 'mal', por: err.message }; } esperandoClip = null; }
+  // por si OBS no manda el aviso ReplayBufferSaved
+  setTimeout(async () => {
+    if (esperandoClip && esperandoClip.t === t) {
+      try { const r = await obsCall('GetLastReplayBufferReplay'); if (r.savedReplayPath) clipGuardado(r.savedReplayPath); } catch (err) {}
+    }
+    guardando = false; save(); pintar(); guardarSiguiente();
+  }, 4000);
+  save(); pintar();
+}
+let esperandoClip = null;
+function clipGuardado(ruta) {
+  if (!esperandoClip) return;
+  for (const id of esperandoClip.ids) {
+    const e = S.E.find(x => x.id === id);
+    if (e) e.clip = { estado: 'ok', ruta, archivo: ruta.split(/[\\/]/).pop(), fin: esperandoClip.t };
+  }
+  if (esperandoClip.prueba) $('probar').textContent = '✓ Clip de prueba: ' + ruta.split(/[\\/]/).pop();
+  esperandoClip = null; save(); pintar();
+}
+$('probar').onclick = async () => {
+  if (!obsReady) { $('probar').textContent = 'OBS no conectado'; return; }
+  await estadoObs();
+  if (!bufActivo) { try { await obsCall('StartReplayBuffer'); } catch (e) {} $('probar').textContent = 'Encendí el búfer: prueba otra vez en 1 min'; setTimeout(estadoObs, 2000); return; }
+  esperandoClip = { ids: [], t: NOW(), prueba: true };
+  try { await obsCall('SaveReplayBuffer'); $('probar').textContent = 'Guardando…'; }
+  catch (e) { $('probar').textContent = 'Error: ' + e.message; esperandoClip = null; return; }
+  setTimeout(async () => { if (esperandoClip?.prueba) { try { const r = await obsCall('GetLastReplayBufferReplay'); clipGuardado(r.savedReplayPath || ''); } catch (e) {} } }, 4000);
+};
+$('save').onclick = () => { obsPass = $('pass').value; localStorage.setItem('eventos-obspass', obsPass); connectObs(); };
+
+/* ===== TikFinity ===== */
+let ws = null, wsTimer = null, wsLast = NOW();
+function connectTik() {
+  clearTimeout(wsTimer);
+  if (ws) { const o = ws; ws = null; o.onclose = o.onmessage = null; try { o.close(); } catch (e) {} }
+  let me; try { me = ws = new WebSocket(CFG.ws); } catch (e) { return retryTik(); }
+  ws.onopen = () => { wsLast = NOW(); pill('sTik', 'TikFinity: conectado ✓', 'ok'); };
+  ws.onmessage = ev => {
+    if (ws !== me) return;
+    wsLast = NOW();
+    let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    recibir(msg);
+  };
+  ws.onclose = () => { if (ws !== me) return; pill('sTik', 'TikFinity: sin conexión', 'mal'); retryTik(); };
+}
+function retryTik() { clearTimeout(wsTimer); wsTimer = setTimeout(connectTik, 5000); }
+setInterval(() => { if (ws && NOW() - wsLast > 90000) connectTik(); }, 5000);
+
+function recibir(msg) {
+  const ev = msg.event, d = msg.data || {};
+  DIAG.eventos[ev] = (DIAG.eventos[ev] || 0) + 1;
+  if (!DIAG.ejemplo && (d.userBadges || d.user)) DIAG.ejemplo = { ev, gifterLevel: d.gifterLevel, teamMemberLevel: d.teamMemberLevel, userBadges: d.userBadges };
+  if (ev === 'roomUser') { for (const v of (d.topViewers || [])) if (v && v.user) procesar('topViewer', v.user, true); return; }
+  if (ev === 'chat') {
+    const m = { t: NOW(), tipo: 'chat', nombre: d.nickname || d.uniqueId || 'anónimo', texto: String(d.comment || '').trim() };
+    if (m.texto) { reciente(m); sumarChatPosterior(m); }
+  }
+  if (['chat', 'gift', 'like', 'member', 'social', 'follow', 'share', 'subscribe', 'emote', 'envelope', 'questionNew'].includes(ev) || d.uniqueId || d.userId) procesar(ev, d, false);
+  if (ev === 'gift' && RECIENTE.length) sumarChatPosterior(RECIENTE[RECIENTE.length - 1]);
+}
+
+/* ===== Pantalla ===== */
+function pintar() {
+  $('sUsers').textContent = Object.keys(S.U).length;
+  $('sLive').textContent = S.live.inicio ? new Date(S.live.inicio).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' }) : '-';
+  const fD = $('fD').checked, fC = $('fC').checked, fF = $('fF').checked;
+  const lista = S.E.filter(e => (e.tipo === 'donador' ? fD : fC) && (e.enLive || fF)).slice().reverse();
+  $('vacio').style.display = lista.length ? 'none' : 'block';
+  $('tb').innerHTML = lista.map(e => {
+    const tipo = e.tipo === 'donador' ? '<span class="tipo-d">Donador</span>' : '<span class="tipo-c">Club de fans</span>';
+    const mom = e.enLive
+      ? `min <b>${tc(e.minLive)}</b> del live${e.rec ? `<div class="sub">en la grabación de OBS: ${tc(e.rec.ms)}</div>` : ''}${e.regalo ? `<div class="sub">tras: ${esc(e.regalo)}</div>` : ''}`
+      : `<span class="sub">subió fuera de mi live${e.vistoAntes ? ' (visto antes el ' + new Date(e.vistoAntes).toLocaleDateString('es-BO') + ')' : ''}</span>`;
+    const c = e.clip || {};
+    const clip = c.estado === 'ok' ? `<span class="clip-ok">✓ ${esc(c.archivo)}</span>`
+      : c.estado === 'esp' ? '<span class="clip-esp">guardando…</span>'
+      : c.estado === 'mal' ? `<span class="clip-mal">sin clip: ${esc(c.por)}</span>`
+      : (e.rec ? '<span class="sub">usa la grabación completa</span>' : '<span class="sub">-</span>');
+    return `<tr class="${e.tipo}${e.enLive ? '' : ' fuera'}">
+      <td>${fecha(e.ancla)}<div class="sub">anotado ${new Date(e.t).toLocaleTimeString('es-BO')}</div></td>
+      <td><b>${esc(e.quien)}</b><div class="sub">@${esc(e.handle)}</div></td>
+      <td>${tipo}<div class="niv">Nv. ${e.de} → ${e.a}</div></td>
+      <td>${mom}</td><td>${clip}</td>
+      <td>${e.enLive ? `<button class="peq" onclick="verChat('${e.id}')">Ver con chat</button>` : ''}<button class="peq gris" onclick="quitar('${e.id}')" title="Quitar de la lista">✕</button></td>
+    </tr>`;
+  }).join('');
+  $('raw').textContent = JSON.stringify(diag(), null, 2);
+}
+function diag() {
+  return { tikfinity: $('sTik').textContent, obs: $('sObs').textContent, bufer: $('sBuf').textContent, grabacion: $('sRec').textContent,
+    eventosRecibidos: DIAG.eventos, lecturasNivelDonador: DIAG.conDonador, lecturasNivelClub: DIAG.conClub,
+    personas: Object.keys(S.U).length, anotados: S.E.length, ejemplo: DIAG.ejemplo };
+}
+setInterval(pintar, 5000);
+['fD', 'fC', 'fF'].forEach(id => $(id).onchange = pintar);
+window.verChat = id => { save(); setTimeout(() => window.open('eventos-visor.html#' + id, '_blank'), 450); };
+window.quitar = id => { S.E = S.E.filter(e => e.id !== id); save(); pintar(); };
+$('diag').onclick = () => navigator.clipboard.writeText(JSON.stringify(diag(), null, 2)).then(() => $('diag').textContent = '✓ Copiado');
+let limpiarArmado = 0;
+$('limpiar').onclick = () => {
+  if (NOW() - limpiarArmado > 4000) { limpiarArmado = NOW(); $('limpiar').textContent = '¿Seguro? Toca otra vez'; setTimeout(() => $('limpiar').textContent = 'Borrar lista…', 4000); return; }
+  S.E = []; save(); pintar(); $('limpiar').textContent = 'Borrar lista…';   // los niveles conocidos se quedan
+};
+function bajar(nombre, tipo, texto) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], { type: tipo })); a.download = nombre; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const hoy = () => { const f = new Date(); return `${f.getFullYear()}-${p2(f.getMonth() + 1)}-${p2(f.getDate())}`; };
+$('csv').onclick = () => {
+  const cel = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const filas = [['Fecha y hora', 'Tipo', 'Nombre', 'Usuario', 'Nivel antes', 'Nivel nuevo', 'En mi live', 'Minuto del live', 'Minuto en grabación OBS', 'Regalo', 'Clip']];
+  for (const e of S.E) filas.push([fecha(e.ancla), e.tipo === 'donador' ? 'Donador' : 'Club de fans', e.quien, '@' + e.handle, e.de, e.a, e.enLive ? 'sí' : 'no',
+    e.enLive ? tc(e.minLive) : '', e.rec ? tc(e.rec.ms) : '', e.regalo || '', e.clip?.ruta || '']);
+  bajar(`eventos-${hoy()}.csv`, 'text/csv', '\ufeff' + filas.map(f => f.map(cel).join(';')).join('\r\n'));
+};
+$('json').onclick = () => bajar(`eventos-respaldo-${hoy()}.json`, 'application/json', JSON.stringify(S));
+
+window.__eventos = { recibir, get S() { return S; }, CFG };   // para pruebas
+pintar(); connectTik(); connectObs();
+</script>
+</body>
+</html>

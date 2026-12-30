@@ -24,3 +24,5 @@ lib/ritmo.mjs
 ritmo.py
 public/brasas.html
 lib/cuerpos.mjs
+lib/eventos.mjs
+public/eventos-visor.html

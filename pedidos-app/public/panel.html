@@ -42,6 +42,12 @@
   .chat div span.t { flex: 1; }
   .chat .ped { color: #7ee2a8; }
   .avisos div { color: #bbb; font-size: 12.5px; padding: 2px 0; }
+  #evLista { max-height: 300px; overflow: auto; }
+  #evLista .ev { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0 6px 8px; border-bottom: 1px solid #2a2d35; border-left: 4px solid #f5b041; }
+  #evLista .ev.club { border-left-color: #ff6f7d; } #evLista .ev.fuera { opacity: .55; }
+  #evLista .ev .q { flex: 1; } #evLista .nv { font-weight: 800; font-size: 15px; }
+  #evLista .d { color: #f5b041; font-weight: 700; } #evLista .c { color: #ff8f9a; font-weight: 700; }
+  #evLista .s { color: #999; font-size: 12px; } .clipok { color: #7ee2a8; } .clipmal { color: #ff9b8a; }
   .vacio { color: #777; padding: 8px 0; }
   label { user-select: none; cursor: pointer; }
   #activar { position: fixed; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center; background: rgba(10,10,14,.82); }
@@ -91,11 +97,23 @@
         <button id="agregar">Agregar</button>
         <button id="buscarLocales" class="chico" title="Vuelve a revisar las pistas propias (sin guitarra / corto) de la carpeta">💿 Buscar ahora</button>
         <button id="vaciar" class="chico">Vaciar cola</button>
+        <span class="orig" title="Cuando la cola está vacía, ▶ pone una al azar entre las más pedidas">🎲 Rotación: <input type="number" id="rotTop" min="5" max="500" step="5" style="width:58px;font:inherit;padding:2px 4px;border-radius:5px;border:1px solid #444;background:#101115;color:#eee"> <span id="rotHay"></span></span>
       </div>
       <table id="cola"></table>
     </section>
   </div>
   <div>
+    <section style="margin-bottom:14px">
+      <h2>⭐ Subidas de nivel</h2>
+      <div class="fila" style="margin-bottom:6px">
+        <span id="evObs" class="pill">OBS</span><span id="evBuf" class="pill">Búfer</span><span id="evRec" class="pill">Grabación</span>
+        <button class="chico" onclick="enviar({a:'probarClip'})" title="Guarda un clip del Búfer de repetición de OBS para ver si funciona">Probar clip</button>
+        <a href="/eventos.csv"><button class="chico">Excel</button></a>
+        <label class="orig"><input type="checkbox" id="evFuera"> fuera del live</label>
+      </div>
+      <div id="evClave" class="fila" style="display:none;margin-bottom:6px"><input type="password" id="evPass" placeholder="contraseña del WebSocket de OBS" style="flex:1;font:inherit;padding:5px 8px;border-radius:6px;border:1px solid #444;background:#101115;color:#eee"><button class="chico" onclick="enviar({a:'obsClave',v:$('evPass').value})">Guardar</button></div>
+      <div id="evLista"></div>
+    </section>
     <section>
       <h2>Chat (🎵 = detectado como pedido)</h2>
       <div class="chat" id="chat"></div>
@@ -221,7 +239,32 @@ function pintar() {
     : '<tr><td class="vacio">La cola está vacía</td></tr>';
   $('chat').innerHTML = S.chat.slice().reverse().map(m => `<div><span class="t">${m.pedido ? '<span class="ped">🎵</span> ' : ''}<b>${esc(m.nombre)}</b>: ${esc(m.texto)}</span>
     ${m.pedido ? '' : `<button class="chico" title="Era un pedido y no lo detectó" onclick="deChat(${m.k})">+ pedido</button>`}</div>`).join('') || '<div class="vacio">Sin mensajes todavía</div>';
+  pintarEventos();
   $('avisos').innerHTML = S.avisos.slice().reverse().map(a => `<div>${new Date(a.t).toLocaleTimeString('es-BO')} · ${esc(a.texto)}</div>`).join('');
+}
+// ---------- subidas de nivel (donador / club de fans) ----------
+const tcod = ms => { const s = Math.max(0, Math.floor(ms / 1000)), p = n => String(n).padStart(2, '0'); return p(Math.floor(s / 3600)) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60); };
+function pintarEventos() {
+  const E = S.eventos; if (!E) return;
+  if (document.activeElement !== $('rotTop') && S.relleno) $('rotTop').value = S.relleno.top;
+  if (S.relleno) $('rotHay').textContent = `de ${S.relleno.hay} pedidas`;
+  const o = E.obs || {};
+  $('evObs').textContent = o.conectado ? 'OBS ✓' : 'OBS ✗'; $('evObs').className = 'pill ' + (o.conectado ? 'ok' : 'mal'); $('evObs').title = o.error || '';
+  $('evBuf').textContent = o.bufer ? 'Búfer ✓' : o.bufer === false ? 'Búfer apagado' : 'Búfer no activado'; $('evBuf').className = 'pill ' + (o.bufer ? 'ok' : 'amar');
+  $('evBuf').title = 'OBS → Ajustes → Salida → Búfer de repetición (5 min recomendado)';
+  $('evRec').textContent = o.grabando ? 'Grabando ●' : 'No graba'; $('evRec').className = 'pill ' + (o.grabando ? 'ok' : '');
+  $('evClave').style.display = /contraseña/i.test(o.error || '') ? '' : 'none';
+  const fuera = $('evFuera').checked;
+  const l = E.lista.filter(e => e.enLive || fuera);
+  $('evLista').innerHTML = l.map(e => {
+    const c = e.clip || {};
+    const clip = c.estado === 'ok' ? `<span class="clipok">🎬 clip listo</span>` : c.estado === 'esp' ? '<span class="s">🎬 guardando…</span>' : c.estado === 'mal' ? `<span class="clipmal" title="${esc(c.por)}">sin clip</span>` : '';
+    return `<div class="ev ${e.tipo}${e.enLive ? '' : ' fuera'}"><div class="q">
+      <span class="${e.tipo === 'donador' ? 'd' : 'c'}">${e.tipo === 'donador' ? '⭐ Donador' : '♥ Club'}</span> <b>${esc(e.quien)}</b> <span class="nv">Nv. ${e.de} → ${e.a}</span><br>
+      <span class="s">${new Date(e.ancla).toLocaleString('es-BO')}${e.enLive ? ` · min ${tcod(e.minLive)} del live` : ' · subió fuera de mi live'}${e.rec ? ` · grabación ${tcod(e.rec.ms)}` : ''}${e.regalo ? ` · tras ${esc(e.regalo)}` : ''}</span> ${clip}</div>
+      ${e.enLive ? `<a href="/eventos-visor.html#${esc(e.id)}" target="_blank"><button class="chico">Ver con chat</button></a>` : ''}
+      <button class="chico" title="Quitar de la lista" onclick="enviar({a:'eventoQuitar',id:'${esc(e.id)}'})">✕</button></div>`;
+  }).join('') || `<div class="vacio">Todavía no hay subidas. La primera vez que ve a alguien solo aprende su nivel (${E.personas} personas conocidas).</div>`;
 }
 let centsAct = 0, tonoLocalT = 0;
 // Pistas propias (💿 sin guitarra / corto): botones para cambiar de versión o ir a YouTube, y 🎸 para tocarla tú
@@ -300,6 +343,8 @@ $('nuevo').onkeydown = e => { if (e.key === 'Enter') $('agregar').click(); };
 $('buscarLocales').onclick = () => enviar({ a: 'buscarLocales' });
 $('vaciar').onclick = () => dialogo('¿Vaciar toda la cola?', null, () => enviar({ a: 'vaciar' }));
 conectar();
+$('rotTop').onchange = () => enviar({ a: 'rellenoTop', v: +$('rotTop').value });
+$('evFuera').onchange = () => S && pintarEventos();
 </script>
 <div id="dlg" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;align-items:center;justify-content:center">
   <div style="background:#1e1e24;border:1px solid #444;border-radius:10px;padding:16px;width:min(520px,90vw)">

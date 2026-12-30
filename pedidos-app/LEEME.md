@@ -41,7 +41,7 @@ La música suena en la pestaña del panel (`http://localhost:8787/`) en Chrome, 
 
 ### En el panel
 - ✎ y "+ pedido" abren una ventanita dentro del panel (ya no la del navegador, que congelaba la pestaña y cortaba el audio). **Las correcciones se recuerdan** en `correcciones.json`: si otra persona escribe el mismo mensaje (o la IA saca la misma búsqueda mal), se busca directo lo que corregiste. Si corriges una del repertorio, se recuerda solo para ese mensaje, no para todos los que pidan esa canción.
-- **Cola vacía:** al apretar ▶ sin pedidos (o en reproducción automática cuando se acaba la cola) suena una al azar entre las 15 más pedidas (🎲 Las más pedidas), sin repetir las últimas 10. Esas no suman a su conteo, así que no cambian cuáles son las más pedidas. `"relleno": false` lo apaga y `"rellenoTop"` cambia cuántas entran al sorteo.
+- **Cola vacía:** al apretar ▶ sin pedidos (o en reproducción automática cuando se acaba la cola) suena una al azar entre las 40 más pedidas (🎲 Las más pedidas), sin repetir las últimas que sonaron (la mitad de la rotación, entre 10 y 25). Esas no suman a su conteo, así que no cambian cuáles son las más pedidas. Cuántas entran se cambia en el panel (🎲 Rotación, junto a Vaciar cola; se recuerda). `"relleno": false` lo apaga.
 - ✕ quita un pedido (y lo anota como falso positivo para mejorar después).
 - **Ordenar la cola:** arrastra un pedido desde ⠿ (el número) a otro lugar, o usa ▲▼ para moverlo de a uno. ⬆ lo sube al tope. ✎ corrige lo que se busca en YouTube.
 - En la columna del chat, **+ pedido** agrega un mensaje que la IA no detectó.
@@ -107,3 +107,14 @@ Cierra la app y haz doble clic en `actualizar-app.bat`. Baja de GitHub solo los 
 
 ## Ojo con los derechos de la música
 Desde 2025, los términos de música de TikTok piden que tengas los derechos de lo que suena en el LIVE. Si no, pueden silenciar o cortar el live, y si se repite, sancionar la cuenta. Además, los términos de YouTube no permiten sacar el audio con herramientas como yt-dlp. Úsala en los ratos de charla, con la música de fondo y a volumen bajo.
+
+
+## ⭐ Subidas de nivel (donador y club de fans)
+
+El panel anota cada subida de **nivel de donador** (el nivel de regalos de TikTok) y de **nivel del club de fans**, con fecha, hora, minuto del live y el regalo que la provocó. TikTok no avisa la subida: la app compara el nivel que trae cada mensaje o regalo con el último que vio de esa persona (`eventos.json`, se guarda entre lives). La primera vez que ve a alguien solo aprende su nivel. Las que subieron entre lives salen aparte ("fuera del live").
+
+- **Clip:** en OBS activa Ajustes → Salida → **Búfer de repetición** (5 min recomendado). La app se conecta al WebSocket de OBS (`"obs"`, contraseña en `"obsClave"` o escribiéndola en el panel) y guarda un clip 20 s después del regalo (`"eventosClipDespues"`). `"eventosClipClub": false` = sin clip para el club. "Probar clip" revisa que funcione.
+- **Grabación completa:** si OBS está grabando, se anota en qué minuto de la grabación quedó el momento.
+- **Ver con chat:** abre el clip (o la grabación en ese minuto) con el chat de ese momento encima y un cartel de la subida; "Exportar video con chat" lo baja como video.
+- **Excel:** baja la lista en CSV.
+- `"eventos": false` lo apaga.

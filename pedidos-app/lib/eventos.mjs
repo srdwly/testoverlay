@@ -52,7 +52,10 @@ export class Eventos {
     this.cola = []; this.guardando = false; this.esperando = null;
     this.antes = (cfg.eventosChatAntes || 90) * 1000;
     this.despues = (cfg.eventosClipDespues ?? 20) * 1000;
-    if (cfg.eventos !== false && cfg.obs !== '') this.conectarObs();
+    // Clip apagado por defecto: el live sale por TikTok Live Studio y OBS no graba el chat.
+    // "eventosClip": true en config.json vuelve a guardar clips del Búfer de repetición de OBS.
+    this.clipActivo = cfg.eventos !== false && cfg.eventosClip === true && cfg.obs !== '';
+    if (this.clipActivo) this.conectarObs();
     setInterval(() => this.estadoObs(), 30000);
   }
 
@@ -125,8 +128,7 @@ export class Eventos {
     const que = tipo === 'donador' ? '⭐ subió su nivel de DONADOR' : '♥ subió su nivel del club';
     if (enLive) {
       this.aviso(`${que}: ${e.quien} Nv. ${viejo} → ${nuevo}`);
-      this.marcarGrabacion(e);
-      if (this.cfg.eventosClip !== false && (tipo === 'donador' || this.cfg.eventosClipClub !== false)) this.pedirClip(e);
+      if (this.clipActivo) { this.marcarGrabacion(e); if (tipo === 'donador' || this.cfg.eventosClipClub !== false) this.pedirClip(e); }
     }
     this.cambio();
   }
@@ -243,7 +245,7 @@ export class Eventos {
   de(id) { return this.S.E.find(e => e.id === id) || null; }
   resumen() {
     return {
-      obs: this.obs, personas: Object.keys(this.S.U).length, liveInicio: this.S.live.inicio,
+      obs: this.obs, clipActivo: this.clipActivo, personas: Object.keys(this.S.U).length, liveInicio: this.S.live.inicio,
       lista: this.S.E.slice(-60).reverse().map(({ chat, ...e }) => e),
       diag: this.diag,
     };

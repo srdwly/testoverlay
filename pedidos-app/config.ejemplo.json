@@ -38,7 +38,7 @@
   "eventos": true,
   "obs": "ws://localhost:4455",
   "obsClave": "",
-  "eventosClip": true,
+  "eventosClip": false,
   "eventosClipClub": true,
   "eventosClipDespues": 20,
 

@@ -106,8 +106,8 @@
     <section style="margin-bottom:14px">
       <h2>⭐ Subidas de nivel</h2>
       <div class="fila" style="margin-bottom:6px">
-        <span id="evObs" class="pill">OBS</span><span id="evBuf" class="pill">Búfer</span><span id="evRec" class="pill">Grabación</span>
-        <button class="chico" onclick="enviar({a:'probarClip'})" title="Guarda un clip del Búfer de repetición de OBS para ver si funciona">Probar clip</button>
+        <span id="evClip" class="fila" style="gap:8px"><span id="evObs" class="pill">OBS</span><span id="evBuf" class="pill">Búfer</span><span id="evRec" class="pill">Grabación</span>
+        <button class="chico" onclick="enviar({a:'probarClip'})" title="Guarda un clip del Búfer de repetición de OBS para ver si funciona">Probar clip</button></span>
         <a href="/eventos.csv"><button class="chico">Excel</button></a>
         <label class="orig"><input type="checkbox" id="evFuera"> fuera del live</label>
       </div>
@@ -249,11 +249,12 @@ function pintarEventos() {
   if (document.activeElement !== $('rotTop') && S.relleno) $('rotTop').value = S.relleno.top;
   if (S.relleno) $('rotHay').textContent = `de ${S.relleno.hay} pedidas`;
   const o = E.obs || {};
+  $('evClip').style.display = E.clipActivo ? '' : 'none';
   $('evObs').textContent = o.conectado ? 'OBS ✓' : 'OBS ✗'; $('evObs').className = 'pill ' + (o.conectado ? 'ok' : 'mal'); $('evObs').title = o.error || '';
   $('evBuf').textContent = o.bufer ? 'Búfer ✓' : o.bufer === false ? 'Búfer apagado' : 'Búfer no activado'; $('evBuf').className = 'pill ' + (o.bufer ? 'ok' : 'amar');
   $('evBuf').title = 'OBS → Ajustes → Salida → Búfer de repetición (5 min recomendado)';
   $('evRec').textContent = o.grabando ? 'Grabando ●' : 'No graba'; $('evRec').className = 'pill ' + (o.grabando ? 'ok' : '');
-  $('evClave').style.display = /contraseña/i.test(o.error || '') ? '' : 'none';
+  $('evClave').style.display = E.clipActivo && /contraseña/i.test(o.error || '') ? '' : 'none';
   const fuera = $('evFuera').checked;
   const l = E.lista.filter(e => e.enLive || fuera);
   $('evLista').innerHTML = l.map(e => {

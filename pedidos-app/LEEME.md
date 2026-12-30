@@ -113,7 +113,7 @@ Desde 2025, los términos de música de TikTok piden que tengas los derechos de 
 
 El panel anota cada subida de **nivel de donador** (el nivel de regalos de TikTok) y de **nivel del club de fans**, con fecha, hora, minuto del live y el regalo que la provocó. TikTok no avisa la subida: la app compara el nivel que trae cada mensaje o regalo con el último que vio de esa persona (`eventos.json`, se guarda entre lives). La primera vez que ve a alguien solo aprende su nivel. Las que subieron entre lives salen aparte ("fuera del live").
 
-- **Clip:** en OBS activa Ajustes → Salida → **Búfer de repetición** (5 min recomendado). La app se conecta al WebSocket de OBS (`"obs"`, contraseña en `"obsClave"` o escribiéndola en el panel) y guarda un clip 20 s después del regalo (`"eventosClipDespues"`). `"eventosClipClub": false` = sin clip para el club. "Probar clip" revisa que funcione.
+- **Clip (apagado por defecto):** el live sale por TikTok Live Studio y OBS no graba el chat, así que la app no se conecta a OBS. Se anotan la hora y el chat de ese momento. Para volver a usarlo pon `"eventosClip": true` en config.json; en OBS activa Ajustes → Salida → **Búfer de repetición** (5 min recomendado). La app se conecta al WebSocket de OBS (`"obs"`, contraseña en `"obsClave"` o escribiéndola en el panel) y guarda un clip 20 s después del regalo (`"eventosClipDespues"`). `"eventosClipClub": false` = sin clip para el club. "Probar clip" revisa que funcione.
 - **Grabación completa:** si OBS está grabando, se anota en qué minuto de la grabación quedó el momento.
 - **Ver con chat:** abre el clip (o la grabación en ese minuto) con el chat de ese momento encima y un cartel de la subida; "Exportar video con chat" lo baja como video.
 - **Excel:** baja la lista en CSV.

@@ -33,7 +33,14 @@
   "colaMaxima": 30,
   "reemplazarPedido": false,
   "relleno": true,
-  "rellenoTop": 15,
+  "rellenoTop": 40,
+
+  "eventos": true,
+  "obs": "ws://localhost:4455",
+  "obsClave": "",
+  "eventosClip": true,
+  "eventosClipClub": true,
+  "eventosClipDespues": 20,
 
   "ytdlp": "yt-dlp",
   "ffmpeg": "ffmpeg",

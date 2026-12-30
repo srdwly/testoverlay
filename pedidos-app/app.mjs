@@ -16,6 +16,7 @@ import { Afinacion } from './lib/afinacion.mjs';
 import { Locales } from './lib/locales.mjs';
 import { Ritmo } from './lib/ritmo.mjs';
 import { Cuerpos } from './lib/cuerpos.mjs';
+import { Eventos } from './lib/eventos.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const ARCH_CFG = process.env.PEDIDOS_CONFIG || path.join(AQUI, 'config.json');
@@ -57,6 +58,8 @@ cola.locales = new Locales(cfg, t => aviso(t));
 cola.locales.alCambiar = () => cola.revisarLocales();
 try { cola.cargar(JSON.parse(fs.readFileSync(ARCH_ESTADO, 'utf8'))); } catch (e) {}
 const chat = [];   // últimos mensajes para el panel
+// Eventos importantes (subidas de nivel de donador y club de fans), con clip del Búfer de repetición de OBS
+const eventos = new Eventos(cfg, path.join(AQUI, 'eventos.json'), t => aviso(t), () => difundir());
 
 // Regalos del live: UN solo archivo (registros/regalos-live.jsonl) que se escribe directo al disco (nada queda
 // en memoria) y se reemplaza cuando empieza otro live (más de 60 min sin regalos). Un combo = una línea al terminar
@@ -260,6 +263,14 @@ function accion(a) {
     case 'vaciar': cola.vaciar(); break;
     case 'tocada': cola.tocada(+a.id); break;
     case 'buscarLocales': cola.locales.escanear(true); break;   // botón "Buscar ahora" (pistas propias)
+    case 'rellenoTop': cola.rellenoTop = Math.max(5, Math.min(500, Math.round(+a.v || 40))); cola.cambio(); break;
+    case 'eventoQuitar': eventos.quitar(String(a.id || '')); break;
+    case 'probarClip': eventos.probarClip(); break;
+    case 'obsClave': {   // contraseña del WebSocket de OBS escrita en el panel: se guarda en config.json
+      cfg.obsClave = String(a.v || '');
+      try { const c = JSON.parse(fs.readFileSync(ARCH_CFG, 'utf8')); c.obsClave = cfg.obsClave; fs.writeFileSync(ARCH_CFG, JSON.stringify(c, null, 2)); } catch (e) {}
+      eventos.conectarObs(); break;
+    }
   }
   difundir();
 }
@@ -297,6 +308,7 @@ function conectarTikFinity() {
     if (d.msgId) { const k = msg.event + '|' + d.msgId + '|' + (d.repeatEnd ?? ''); if (vistos.has(k)) return; vistos.add(k); if (vistos.size > 5000) vistos.clear(); }
     const uid = (d.uniqueId || '').toLowerCase();
     const nombre = d.nickname || d.uniqueId || 'anónimo';
+    try { eventos.recibir(msg.event, d); } catch (e) { console.error('eventos:', e.message); }
     if (msg.event === 'chat') {
       const texto = String(d.comment || '').trim();
       if (!texto) return;
@@ -341,6 +353,16 @@ const server = http.createServer((req, res) => {
     res.writeHead(r ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(r ? JSON.stringify(r) : '{}');
   }
+  if (p === '/eventos.csv') {                          // lista de subidas de nivel para Excel
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="eventos-${new Date().toISOString().slice(0, 10)}.csv"` });
+    return res.end(eventos.csv());
+  }
+  if (p.startsWith('/evento/')) {                      // un evento con su chat (lo pide eventos-visor.html)
+    const e = eventos.de(p.slice(8));
+    res.writeHead(e ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(e || {}));
+  }
+  if (p.startsWith('/video/')) return servirVideo(req, res, eventos.video(p.slice(7), new URL(req.url, 'http://x').searchParams.get('c')));
   if (p === '/') p = '/panel.html';
   const f = path.join(AQUI, 'public', path.normalize(p).replace(/^([/\\])+/, ''));
   if (!f.startsWith(path.join(AQUI, 'public'))) { res.writeHead(403); return res.end(); }
@@ -350,6 +372,21 @@ const server = http.createServer((req, res) => {
     res.end(data);
   });
 });
+// clip o grabación de OBS (solo rutas que OBS le dio a la app), con Range para poder adelantar
+function servirVideo(req, res, ruta) {
+  let st; try { st = ruta && fs.statSync(ruta); } catch (e) {}
+  if (!st || !st.isFile()) { res.writeHead(404); return res.end('no encuentro el archivo'); }
+  const tipo = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska', '.webm': 'video/webm', '.flv': 'video/x-flv' }[path.extname(ruta).toLowerCase()] || 'application/octet-stream';
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+  if (m) {
+    const ini = m[1] ? +m[1] : Math.max(0, st.size - +m[2]), fin = m[1] && m[2] ? Math.min(+m[2], st.size - 1) : st.size - 1;
+    if (ini >= st.size || ini > fin) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
+    res.writeHead(206, { 'Content-Type': tipo, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${ini}-${fin}/${st.size}`, 'Content-Length': fin - ini + 1 });
+    return fs.createReadStream(ruta, { start: ini, end: fin }).pipe(res);
+  }
+  res.writeHead(200, { 'Content-Type': tipo, 'Accept-Ranges': 'bytes', 'Content-Length': st.size });
+  fs.createReadStream(ruta).pipe(res);
+}
 wss = new WebSocketServer({ server });
 wss.on('error', () => {});   // el error de puerto ocupado ya lo avisa el servidor
 emisor.wss = wss;
@@ -398,6 +435,8 @@ function estado() {
     ia: { ...detector.usoTokens, costo: detector.costo },
     creditos: Object.keys(cola.credito).length, sombrerosPendientes: cola.pendientes(),
     oyentes: emisor.oyentes, frecuencia: cfg.frecuencia,
+    relleno: { top: cola.topRelleno(), hay: cola.disponiblesRelleno() },
+    eventos: eventos.resumen(),
   };
 }
 function difundir() {
@@ -422,5 +461,5 @@ server.listen(cfg.puertoPanel, '127.0.0.1', () => {
   if (cfg.abrirPanel && process.platform === 'win32') exec(`start "" "${url}"`);
 });
 
-function salir() { rep.cerrar(); cuerpos.guardar(); try { fs.writeFileSync(ARCH_ESTADO, JSON.stringify(cola.guardable())); } catch (e) {} process.exit(0); }
+function salir() { rep.cerrar(); cuerpos.guardar(); try { fs.writeFileSync(path.join(AQUI, 'eventos.json'), JSON.stringify(eventos.S)); } catch (e) {} try { fs.writeFileSync(ARCH_ESTADO, JSON.stringify(cola.guardable())); } catch (e) {} process.exit(0); }
 process.on('SIGINT', salir); process.on('SIGTERM', salir);

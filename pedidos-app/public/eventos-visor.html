@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ver momento con chat</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; background: #15161a; color: #eee; margin: 0; padding: 16px; }
+  h1 { font-size: 19px; margin: 0 0 2px; }
+  .sub { color: #aaa; font-size: 13px; }
+  .fila { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; margin-top: 12px; }
+  #lienzo { background: #000; max-height: 82vh; max-width: 100%; border-radius: 8px; }
+  .panel { min-width: 280px; max-width: 420px; }
+  button { font: inherit; padding: 7px 13px; margin: 0 6px 8px 0; border: 0; border-radius: 6px; background: #c0392b; color: #fff; cursor: pointer; }
+  button.gris { background: #555; } button:disabled { opacity: .5; cursor: default; }
+  #soltar { border: 2px dashed #666; border-radius: 10px; padding: 18px; text-align: center; color: #bbb; margin: 8px 0 12px; cursor: pointer; }
+  #soltar.encima { border-color: #f5b041; color: #fff; }
+  label { display: block; margin: 8px 0 3px; font-size: 13px; color: #ccc; }
+  select, input[type=range] { width: 100%; font: inherit; }
+  .caja { background: #1d1f25; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  #lista { max-height: 260px; overflow: auto; font-size: 13px; }
+  #lista div { padding: 2px 0; border-bottom: 1px solid #2a2d35; }
+  #lista b { color: #f5b041; } #lista .rg { color: #ff8f9a; }
+  #msg { color: #ffd76a; font-size: 13px; min-height: 18px; }
+</style>
+</head>
+<body>
+<h1 id="titulo">Momento</h1>
+<div class="sub" id="detalle"></div>
+
+<div class="fila">
+  <canvas id="lienzo" width="1080" height="1920"></canvas>
+  <div class="panel">
+    <div id="soltar">Arrastra aquí el clip de OBS<br><span class="sub" id="pista">o toca para elegirlo</span></div>
+    <input type="file" id="archivo" accept="video/*" hidden>
+    <video id="vid" playsinline hidden></video>
+    <div class="caja">
+      <label>El video es…</label>
+      <select id="modo">
+        <option value="clip">el clip guardado por el búfer de OBS</option>
+        <option value="grab">la grabación completa del live</option>
+      </select>
+      <label>Ajustar chat (si va adelantado o atrasado): <b id="ajv">0 s</b></label>
+      <input type="range" id="ajuste" min="-20" max="20" step="0.5" value="0">
+      <label><input type="checkbox" id="vChat" checked style="width:auto"> Mostrar chat</label>
+      <label><input type="checkbox" id="vCartel" checked style="width:auto"> Mostrar cartel de la subida</label>
+    </div>
+    <button id="ir" disabled>▶ Ir al momento</button>
+    <button id="exportar" disabled>Exportar video con chat</button>
+    <div id="msg"></div>
+    <div class="caja"><div class="sub" style="margin-bottom:4px">Chat guardado de ese momento</div><div id="lista"></div></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const p2 = n => String(n).padStart(2, '0');
+const tc = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return p2(Math.floor(s / 3600)) + ':' + p2(Math.floor(s / 60) % 60) + ':' + p2(s % 60); };
+const cv = $('lienzo'), cx = cv.getContext('2d'), vid = $('vid');
+let listo = false, E = null;
+// Abierto desde el panel de la app de pedidos: el momento y su video los da la app.
+// Abierto como página suelta: se lee lo que guardó eventos.html en este Chrome.
+const ID = location.hash.slice(1), EN_APP = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.port;
+async function iniciar() {
+  if (EN_APP) { try { const r = await fetch('/evento/' + encodeURIComponent(ID)); if (r.ok) { const j = await r.json(); if (j.id) E = j; } } catch (e) {} }
+  if (!E) { try { E = ((JSON.parse(localStorage.getItem('eventosLive_v1')) || {}).E || []).find(e => e.id === ID) || null; } catch (e) {} }
+  mostrar();
+  if (E && EN_APP && (E.clip?.ruta || E.rec?.ruta)) {   // la app sirve el clip (o la grabación completa) directo desde el disco
+    const modo = E.clip?.ruta ? 'clip' : 'grab';
+    $('modo').value = modo;
+    cargar({ url: '/video/' + encodeURIComponent(E.id) + '?c=' + modo, name: modo === 'clip' ? E.clip.archivo : E.rec.ruta.split(/[\\/]/).pop() });
+  }
+}
+function mostrar() {
+if (!E) {
+  $('titulo').textContent = 'No encontré ese momento';
+  $('detalle').textContent = 'Ábrelo con el botón "Ver con chat" del panel.';
+} else {
+  const que = E.tipo === 'donador' ? 'nivel de donador' : 'nivel del club de fans';
+  $('titulo').textContent = `${E.quien} subió su ${que}: Nv. ${E.de} → ${E.a}`;
+  $('detalle').textContent = new Date(E.ancla).toLocaleString('es-BO') + (E.minLive ? ` · min ${tc(E.minLive)} del live` : '') +
+    (E.rec ? ` · en la grabación completa de OBS: ${tc(E.rec.ms)}` : '') + (E.regalo ? ` · tras ${E.regalo}` : '');
+  if (E.clip?.archivo) $('pista').textContent = 'Archivo: ' + E.clip.archivo;
+  else if (E.rec) { $('pista').textContent = 'No hay clip: usa la grabación completa del live'; $('modo').value = 'grab'; }
+  $('lista').innerHTML = (E.chat || []).map(m => `<div><span class="sub">${new Date(m.t).toLocaleTimeString('es-BO')}</span> ` +
+    (m.tipo === 'regalo' ? `<span class="rg">🎁 ${esc(m.nombre)} mandó ${esc(m.texto)}</span>` : `<b>${esc(m.nombre)}</b>: ${esc(m.texto)}`) + '</div>').join('') || '<span class="sub">(sin chat guardado)</span>';
+}
+}
+iniciar();
+
+/* ===== elegir archivo ===== */
+const sol = $('soltar');
+sol.onclick = () => $('archivo').click();
+sol.ondragover = e => { e.preventDefault(); sol.classList.add('encima'); };
+sol.ondragleave = () => sol.classList.remove('encima');
+sol.ondrop = e => { e.preventDefault(); sol.classList.remove('encima'); if (e.dataTransfer.files[0]) cargar(e.dataTransfer.files[0]); };
+$('archivo').onchange = () => { if ($('archivo').files[0]) cargar($('archivo').files[0]); };
+function cargar(f) {
+  if (!E) return;
+  if (E.clip?.archivo && f.name === E.clip.archivo) $('modo').value = 'clip';
+  else if (E.rec && !E.clip?.archivo) $('modo').value = 'grab';
+  vid.src = f.url || URL.createObjectURL(f);
+  vid.onloadedmetadata = () => {
+    if ($('modo').value === 'clip' && vid.duration > 20 * 60 && E.rec) $('modo').value = 'grab';
+    cv.width = vid.videoWidth || 1080; cv.height = vid.videoHeight || 1920;
+    listo = true; $('ir').disabled = $('exportar').disabled = false;
+    sol.innerHTML = '✓ ' + esc(f.name) + '<br><span class="sub">toca para cambiar</span>';
+    $('msg').textContent = '';
+    irMomento(false);
+  };
+  vid.onerror = () => { $('msg').textContent = f.url ? 'No pude abrir el video guardado (¿lo moviste o borraste?). Arrástralo aquí.' : 'Chrome no pudo abrir ese video. En OBS usa formato MP4 (o MKV con "remux" a MP4).'; };
+}
+
+/* ===== relación entre hora real y tiempo del video ===== */
+function inicioAbs() {   // hora real (ms) del segundo 0 del video
+  const aj = +$('ajuste').value * 1000;
+  if ($('modo').value === 'grab' && E.rec) return E.ancla - E.rec.ms - aj;
+  const fin = E.clip?.fin || (E.ancla + 20000);
+  return fin - vid.duration * 1000 - aj;
+}
+const momentoVideo = () => (E.ancla - inicioAbs()) / 1000;
+function irMomento(play = true) {
+  const t = Math.max(0, Math.min(vid.duration - 0.1, momentoVideo() - 8));
+  vid.currentTime = t;
+  if (play) vid.play();
+  if (momentoVideo() < 0 || momentoVideo() > vid.duration) $('msg').textContent = 'Ojo: según la hora, el momento no cae dentro de este video. ¿Es el archivo correcto?';
+}
+$('ir').onclick = () => irMomento(true);
+$('ajuste').oninput = () => $('ajv').textContent = $('ajuste').value + ' s';
+cv.onclick = () => { if (listo) vid.paused ? vid.play() : vid.pause(); };
+
+/* ===== dibujo: video + chat + cartel (lo mismo que se exporta) ===== */
+function envolver(txt, ancho) {
+  const pal = String(txt).split(/\s+/), lin = []; let l = '';
+  for (const p of pal) { const k = l ? l + ' ' + p : p; if (cx.measureText(k).width > ancho && l) { lin.push(l); l = p; } else l = k; }
+  if (l) lin.push(l); return lin.slice(0, 3);
+}
+function rr(x, y, w, h, r) { cx.beginPath(); cx.roundRect(x, y, w, h, r); }
+function dibujar() {
+  requestAnimationFrame(dibujar);
+  const W = cv.width, Hh = cv.height, u = W / 1080;
+  cx.fillStyle = '#000'; cx.fillRect(0, 0, W, Hh);
+  if (!listo || !E) { cx.fillStyle = '#777'; cx.font = `${40 * u}px system-ui`; cx.textAlign = 'center'; cx.fillText('Elige el video →', W / 2, Hh / 2); cx.textAlign = 'left'; return; }
+  cx.drawImage(vid, 0, 0, W, Hh);
+  const ahora = inicioAbs() + vid.currentTime * 1000;
+
+  if ($('vChat').checked) {
+    const msgs = (E.chat || []).filter(m => m.t <= ahora && m.t > ahora - 45000).slice(-7);
+    cx.font = `600 ${34 * u}px system-ui`;
+    const pad = 22 * u, ancho = W * 0.62, lh = 42 * u;
+    const bloques = msgs.map(m => {
+      const nombre = m.tipo === 'regalo' ? '🎁 ' + m.nombre : m.nombre;
+      const txt = m.tipo === 'regalo' ? 'mandó ' + m.texto : m.texto;
+      return { m, nombre, lin: envolver(nombre + '  ' + txt, ancho - pad * 2) };
+    });
+    let y = Hh * 0.80;
+    for (let i = bloques.length - 1; i >= 0; i--) {
+      const b = bloques[i], h = b.lin.length * lh + pad;
+      y -= h + 10 * u;
+      const vida = Math.min(1, (ahora - b.m.t) / 300);
+      cx.globalAlpha = 0.25 + 0.75 * vida;
+      cx.fillStyle = b.m.tipo === 'regalo' ? 'rgba(120,20,40,.72)' : 'rgba(0,0,0,.55)';
+      rr(30 * u, y, ancho, h, 18 * u); cx.fill();
+      b.lin.forEach((l, k) => {
+        const yy = y + pad / 2 + lh * (k + 0.78);
+        if (k === 0) {
+          cx.fillStyle = b.m.tipo === 'regalo' ? '#ffb3bd' : '#f5c26b'; cx.fillText(b.nombre, 30 * u + pad, yy);
+          const wN = cx.measureText(b.nombre + '  ').width;
+          cx.fillStyle = '#fff'; cx.fillText(l.slice(b.nombre.length).trimStart(), 30 * u + pad + wN, yy);
+        } else { cx.fillStyle = '#fff'; cx.fillText(l, 30 * u + pad, yy); }
+      });
+      cx.globalAlpha = 1;
+    }
+  }
+
+  const dt = ahora - E.ancla;
+  if ($('vCartel').checked && dt > 0 && dt < 9000) {
+    const a = Math.min(1, dt / 400, (9000 - dt) / 600), esc2 = 0.85 + 0.15 * Math.min(1, dt / 300);
+    const col = E.tipo === 'donador' ? '#f5b041' : '#ff6f7d';
+    cx.save(); cx.globalAlpha = a; cx.translate(W / 2, Hh * 0.15); cx.scale(esc2, esc2);
+    const bw = W * 0.86, bh = 230 * u;
+    cx.fillStyle = 'rgba(10,10,14,.82)'; rr(-bw / 2, -bh / 2, bw, bh, 34 * u); cx.fill();
+    cx.lineWidth = 6 * u; cx.strokeStyle = col; cx.stroke();
+    cx.textAlign = 'center'; cx.fillStyle = col; cx.font = `800 ${44 * u}px system-ui`;
+    cx.fillText(E.tipo === 'donador' ? '⭐ SUBIÓ DE NIVEL DE DONADOR' : '♥ SUBIÓ DE NIVEL EN EL CLUB', 0, -bh / 2 + 70 * u);
+    cx.fillStyle = '#fff'; cx.font = `800 ${58 * u}px system-ui`;
+    let nom = E.quien; while (cx.measureText(nom).width > bw - 60 * u && nom.length > 3) nom = nom.slice(0, -2) + '…';
+    cx.fillText(nom, 0, 10 * u);
+    cx.font = `700 ${50 * u}px system-ui`; cx.fillStyle = col;
+    cx.fillText(`Nv. ${E.de}  →  Nv. ${E.a}`, 0, bh / 2 - 34 * u);
+    cx.restore(); cx.textAlign = 'left';
+  }
+}
+dibujar();
+
+/* ===== exportar (graba el lienzo en tiempo real: 25 s antes y 30 s después) ===== */
+let audioDest = null;
+$('exportar').onclick = async () => {
+  if (!listo) return;
+  const ini = Math.max(0, momentoVideo() - 25), fin = Math.min(vid.duration, momentoVideo() + 30);
+  if (fin - ini < 3) { $('msg').textContent = 'El momento no cae dentro de este video.'; return; }
+  const st = cv.captureStream(30);
+  try {
+    if (!audioDest) { const ac = new AudioContext(); const src = ac.createMediaElementSource(vid); audioDest = ac.createMediaStreamDestination(); src.connect(audioDest); src.connect(ac.destination); }
+    audioDest.stream.getAudioTracks().forEach(t => st.addTrack(t));
+  } catch (e) {}
+  const tipos = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
+  const mime = tipos.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+  const rec = new MediaRecorder(st, { mimeType: mime, videoBitsPerSecond: 8e6 });
+  const partes = [];
+  rec.ondataavailable = e => e.data.size && partes.push(e.data);
+  rec.onstop = () => {
+    const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(partes, { type: mime || 'video/webm' }));
+    const f = new Date(E.ancla);
+    a.download = `subida-${E.tipo}-${(E.handle || 'x').replace(/[^\w.-]/g, '')}-nv${E.a}-${f.getFullYear()}${p2(f.getMonth() + 1)}${p2(f.getDate())}.${ext}`;
+    a.click(); $('msg').textContent = '✓ Listo: ' + a.download; $('exportar').disabled = false;
+  };
+  $('exportar').disabled = true; $('msg').textContent = `Grabando ${Math.round(fin - ini)} s… no cambies de pestaña.`;
+  vid.currentTime = ini;
+  await new Promise(r => vid.addEventListener('seeked', r, { once: true }));
+  rec.start(1000); await vid.play();
+  const tope = () => { if (vid.currentTime >= fin || vid.ended) { vid.pause(); rec.stop(); } else setTimeout(tope, 100); };
+  tope();
+};
+</script>
+</body>
+</html>

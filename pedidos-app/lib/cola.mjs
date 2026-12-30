@@ -18,7 +18,10 @@ export class Cola extends EventEmitter {
     this.conteo = {};         // videoId → { n: veces que sonó POR PEDIDO, video } (el relleno no cuenta)
     this.credito = {};        // uid → { n: Sombreros sin usar todavía, t: hora del último }
     this.creditoNombre = {};  // uid → nombre (para mostrarlo en el panel)
+    this.rellenoTop = 0;      // cuántas de las más pedidas entran a la rotación (se cambia en el panel; 0 = config o 40)
   }
+  topRelleno() { return this.rellenoTop || (this.cfg.rellenoTop > 15 ? this.cfg.rellenoTop : 40); }
+  disponiblesRelleno() { return Object.values(this.conteo).filter(c => c.video && c.n > 0).length; }
   registro(o) { this.emit('registro', o); }
 
   cargar(e) {
@@ -33,15 +36,17 @@ export class Cola extends EventEmitter {
     this.credito = {};
     for (const [u, c] of Object.entries(e.credito || {})) this.credito[u] = typeof c === 'number' ? { n: 1, t: c } : c;   // formato viejo: solo la hora
     this.creditoNombre = e.creditoNombre || {};
+    this.rellenoTop = +e.rellenoTop || 0;
     sigId = Math.max(sigId, ...this.items.map(x => x.id + 1), 1);
   }
-  guardable() { return { items: this.items, historial: this.historial.slice(-200), credito: this.credito, creditoNombre: this.creditoNombre, conteo: this.conteo }; }
+  guardable() { return { items: this.items, historial: this.historial.slice(-200), credito: this.credito, creditoNombre: this.creditoNombre, conteo: this.conteo, rellenoTop: this.rellenoTop }; }
 
-  // Cola vacía: una al azar entre las más pedidas (cfg.rellenoTop, 15), sin repetir las últimas que sonaron.
+  // Cola vacía: una al azar entre las más pedidas (40 por defecto, se cambia en el panel), sin repetir las últimas que sonaron.
   // No suma al conteo: el relleno no cambia cuáles son las más pedidas.
   relleno() {
-    const top = Object.entries(this.conteo).filter(([, c]) => c.video && c.n > 0).sort((a, b) => b[1].n - a[1].n).slice(0, this.cfg.rellenoTop || 15);
-    const recientes = new Set(this.historial.slice(-(this.cfg.rellenoSinRepetir || 10)).map(h => h.videoId));
+    const top = Object.entries(this.conteo).filter(([, c]) => c.video && c.n > 0).sort((a, b) => b[1].n - a[1].n).slice(0, this.topRelleno());
+    const sinRepetir = this.cfg.rellenoSinRepetir || Math.max(10, Math.min(25, Math.round(top.length / 2)));
+    const recientes = new Set(this.historial.slice(-sinRepetir).map(h => h.videoId));
     let pool = top.filter(([id]) => !recientes.has(id)); if (!pool.length) pool = top;
     if (!pool.length) return null;
     const [, c] = pool[Math.floor(Math.random() * pool.length)];

@@ -36,6 +36,14 @@
      ?monedas=live  top de monedas solo de este live (vuelve a mostrar el bloque TOP DEL DÍA)
      ?estilo=panel  cuadros rojos en vez de la lista estilo TikFinity
      ?estilo=pua    lista con la marca del canal (púas oro/plata/cobre, borde negro)
+     ?tam=90       tamaño del ranking en % (por defecto 77)
+     ?mon=5        cuántos puestos de monedas mostrar (por defecto 3)
+     ?letras=12    nombres en 1 línea cortados a 12 letras (0 = como siempre: 2 líneas)
+
+   AJUSTES DESDE OBS (sin tocar el enlace):
+     clic derecho en la fuente → Interactuar → pasa el mouse arriba a la
+     izquierda y aparece "⚙ Ajustes": tamaño, puestos de monedas y de taps
+     y letras de los nombres. Se guarda solo. "Restablecer" vuelve a lo del enlace.
 
    REINICIAR A MANO:
      · En el chat (solo dueños):  !nuevolive   → borra los taps del live
@@ -236,6 +244,19 @@ const CFG = {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis;
   }
 
+  /* ?letras=N / Ajustes: nombres en 1 línea, cortados a N letras (el ancho crece con el nombre) */
+  body.lista.letras #p-monedas .row .name, body.lista.letras #p-taps .row .name, body.lista.letras #p-club .row .name,
+  body.letras .name { max-width: none; white-space: nowrap; display: block; -webkit-line-clamp: unset; overflow: visible; }
+
+  /* ⚙ Ajustes (solo al pasar el mouse en "Interactuar" de OBS) */
+  #aj-btn { position: fixed; left: 0; top: 0; z-index: 20; width: 90px; height: 60px; }
+  #aj { position: fixed; left: 6px; top: 6px; z-index: 21; display: none; font: 700 max(13px, 2vw) "Segoe UI", Arial, sans-serif; color: #fff;
+    background: rgba(20,8,12,.94); border: 2px solid var(--gold); border-radius: 10px; padding: .5em .7em; }
+  #aj-btn:hover + #aj, #aj:hover, #aj.open { display: block; }
+  #aj .t { color: var(--gold-lt); margin-bottom: .3em; }
+  #aj .f { display: flex; align-items: center; gap: .4em; margin: .25em 0; }
+  #aj .f span { min-width: 9.5em; } #aj .f b { min-width: 3.2em; text-align: center; }
+  #aj button { font: inherit; color: #fff; background: #3a0a12; border: 2px solid var(--gold); border-radius: 7px; padding: .1em .55em; cursor: pointer; }
   /* Insignia de nivel del club de fans: colores del Quiéreme de TikTok (corazón coral, borde crema, fondo naranja-amarillo) */
   .fan-badge { display: inline-flex; align-items: center; gap: 4px; padding: 0 9px 0 6px; border-radius: 12px; line-height: 1.25;
     background: linear-gradient(180deg, #ff8a6e 0%, #ff614e 45%, #e64028 100%); border: 2px solid #ffe3b5; box-shadow: 0 0 0 1px rgba(120,20,0,.55), 0 2px 3px rgba(0,0,0,.45);
@@ -277,6 +298,9 @@ const CFG = {
   </div>
 </div>
 <div id="toast"></div>
+<div id="aj-btn"></div>
+<div id="aj"><div class="t">⚙ Ajustes del ranking</div><div id="aj-f"></div>
+  <div class="f"><button data-aj="reset">Restablecer</button><button data-aj="cerrar">Cerrar</button></div></div>
 <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".5" stop-color="#f6c544"/><stop offset="1" stop-color="#a8740c"/></linearGradient><linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#c9d0db"/><stop offset="1" stop-color="#7d8794"/></linearGradient><linearGradient id="copper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd2a8"/><stop offset=".5" stop-color="#c8773a"/><stop offset="1" stop-color="#7a3e14"/></linearGradient></defs></svg>
 
 <script>
@@ -285,6 +309,10 @@ const Q = new URLSearchParams(location.search);
 const DEMO = Q.get('demo') === '1';
 if (Q.get('nuevo')) CFG.newLiveAfterMin = Math.max(1, +Q.get('nuevo') || CFG.newLiveAfterMin);
 if (Q.get('monedas') === 'live') CFG.coinsDaily = false;      // ?monedas=live → top de monedas solo de este live
+CFG.letras = 0;                                                  // 0 = nombres como siempre (hasta 2 líneas); N = 1 línea, N letras
+if (Q.get('tam')) { const t = +Q.get('tam'); if (t > 0) CFG.size = t > 3 ? t / 100 : t; }
+if (Q.get('mon')) CFG.coinsTop = Math.max(1, Math.min(20, +Q.get('mon') || CFG.coinsTop));
+if (Q.has('letras')) CFG.letras = Math.max(0, Math.min(40, +Q.get('letras') || 0));
 if (Q.get('taps')) CFG.tapsTop = Math.max(1, Math.min(20, +Q.get('taps') || CFG.tapsTop));
 if (DEMO) CFG.owners.push('demo_host');
 const OWNERS = CFG.owners.map(o => o.toLowerCase().replace(/^@/, ''));
@@ -300,6 +328,10 @@ if (ALT) {
   if (Q.has('titulo')) CFG.alternarTitulo = Q.get('titulo') !== '0';
   if (Q.has('club')) CFG.club = Q.get('club') !== '0';
 }
+/* Ajustes guardados desde OBS (Interactuar → ⚙ Ajustes): ganan sobre el enlace hasta "Restablecer" */
+const AJ_KEY = 'rv_ranking_ajustes_v1|' + VER.join(',') + '|' + (Q.get('estilo') || '');
+const AJ_BASE = { size: CFG.size, coinsTop: CFG.coinsTop, tapsTop: CFG.tapsTop, letras: CFG.letras };
+try { const a = JSON.parse(localStorage.getItem(AJ_KEY)); if (a) for (const k in AJ_BASE) if (typeof a[k] === 'number') CFG[k] = a[k]; } catch (e) {}
 const ESTILO = (Q.get('estilo') || CFG.estilo).toLowerCase();
 const LISTA = ESTILO !== 'panel';
 const PUA = ESTILO === 'pua';
@@ -507,6 +539,7 @@ function withPending(map) {
   }
   return out;
 }
+const cut = n => { if (!CFG.letras) return n; const c = [...(n || '')]; return c.length > CFG.letras ? c.slice(0, CFG.letras).join('').trimEnd() + '…' : n; };
 function topClub(n) { return Object.entries(S.club || {}).sort((a, b) => b[1].n - a[1].n || (b[1].a || 0) - (a[1].a || 0)).slice(0, n).map(([uid, u]) => [uid, { ...u, name: showName(uid, u) }]); }
 function topN(map, n) { return Object.entries(map).sort((a, b) => b[1].n - a[1].n).slice(0, n).map(([uid, u]) => [uid, { ...u, name: showName(uid, u) }]); }
 function avatar(u, extra = '') {
@@ -521,13 +554,13 @@ function rowsHtml(list, unit) {
   if (LISTA) return list.map(([uid, u], i) =>
     `<div class="row r${i + 1}${flashes.has(uid) ? ' flash' : ''}" data-uid="${esc(uid)}">
        <div class="pos${PUA ? '' : i < 3 ? ' medal' : ''}">${PUA ? PICK(i + 1) : i < 3 ? MEDALS[i] : (i + 1) + '.'}</div>${avatar(u, i === 0 ? '<span class="crown">👑</span>' : '')}
-       <div class="txt"><div class="name">${esc(u.name)}</div>
+       <div class="txt"><div class="name">${esc(cut(u.name))}</div>
        <div class="val">${unit === 'club' ? fanBadge(u.n) : unit ? '<span class="ic-coin"></span>' + fmt(u.n) : '<span class="ic-heart">❤</span>' + fmt(u.n)}${u.live ? '<span class="live-dot">⏳</span>' : ''}</div></div>
      </div>`).join('');
   return list.map(([uid, u], i) =>
     `<div class="row r${i + 1}${flashes.has(uid) ? ' flash' : ''}" data-uid="${esc(uid)}">
        <div class="pos">${i + 1}</div>${avatar(u)}
-       <div class="name">${esc(u.name)}</div>
+       <div class="name">${esc(cut(u.name))}</div>
        <div class="val">${unit === 'club' ? fanBadge(u.n) : fmt(u.n) + (unit ? `<small>${unit}</small>` : '')}${u.live ? '<span class="live-dot">⏳</span>' : ''}</div>
      </div>`).join('');
 }
@@ -542,7 +575,7 @@ function render() {
   setBody('p-club', club.length ? `<div class="rows">${rowsHtml(club, 'club')}</div>` : `<div class="empty">Únete al club de fans 💗</div>`);
   const king = topN(withPending(S.dayCoins), 1)[0];
   setBody('p-dia', king
-    ? `<div class="king">${avatar(king[1], '<span class="crown">👑</span>')}<div class="txt">${LISTA ? '<span class="tag">TOP DEL DÍA</span>' : ''}<div class="name">${esc(king[1].name)}</div><div class="val">${LISTA ? '<span class="ic-coin"></span>' + fmt(king[1].n) : fmt(king[1].n) + '<small>🪙 hoy</small>'}</div></div></div>`
+    ? `<div class="king">${avatar(king[1], '<span class="crown">👑</span>')}<div class="txt">${LISTA ? '<span class="tag">TOP DEL DÍA</span>' : ''}<div class="name">${esc(cut(king[1].name))}</div><div class="val">${LISTA ? '<span class="ic-coin"></span>' + fmt(king[1].n) : fmt(king[1].n) + '<small>🪙 hoy</small>'}</div></div></div>`
     : `<div class="empty">Todavía nadie hoy 👑</div>`);
   if (flashes.size) { const f = [...flashes]; flashes.clear(); setTimeout(() => f.forEach(uid => document.querySelectorAll(`.row[data-uid="${CSS.escape(uid)}"]`).forEach(r => r.classList.remove('flash'))), 700); }
 }
@@ -800,6 +833,39 @@ load();
 if (rollover()) saveNow();
 if (CFG.coinsDaily) $('#p-monedas .sub').textContent = 'HOY';
 else $('#p-monedas .alt-title').textContent = '🪙 TOP MONEDAS · ESTE LIVE';
+/* ── ⚙ Ajustes desde OBS ─────────────────────────────── */
+const AJ = [
+  ['size', 'Tamaño', 0.05, 0.3, 2, v => Math.round(v * 100) + '%'],
+  ['coinsTop', 'Puestos monedas', 1, 1, 20, v => v],
+  ['tapsTop', 'Puestos taps', 1, 1, 20, v => v],
+  ['letras', 'Letras nombre', 1, 0, 40, v => v ? v : 'auto'],
+];
+function ajDraw() {
+  $('#aj-f').innerHTML = AJ.map(([k, lbl, st, mn, mx, f]) =>
+    `<div class="f"><span>${lbl}</span><button data-k="${k}" data-d="-1">−</button><b>${f(CFG[k])}</b><button data-k="${k}" data-d="1">+</button></div>`).join('');
+}
+function ajApply(save) {
+  document.body.classList.toggle('letras', CFG.letras > 0);
+  if (save) try { const a = {}; for (const k in AJ_BASE) a[k] = CFG[k]; localStorage.setItem(AJ_KEY, JSON.stringify(a)); } catch (e) {}
+  lastHtml = {}; render(); layout(); ajDraw();
+}
+$('#aj').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+  if (b.dataset.aj === 'cerrar') { $('#aj').classList.remove('open'); return; }
+  $('#aj').classList.add('open');
+  if (b.dataset.aj === 'reset') { Object.assign(CFG, AJ_BASE); try { localStorage.removeItem(AJ_KEY); } catch (e) {} return ajApply(false); }
+  const [k, , st, mn, mx] = AJ.find(a => a[0] === b.dataset.k);
+  let v = CFG[k] + st * +b.dataset.d;
+  if (k === 'letras' && CFG[k] === 0 && +b.dataset.d > 0) v = 8;       // de "auto" salta a 8 letras
+  if (k === 'letras' && v < 4 && +b.dataset.d < 0) v = 0;              // bajo 4 → vuelve a auto
+  CFG[k] = Math.round(Math.max(mn, Math.min(mx, v)) * 100) / 100;
+  ajApply(true);
+});
+$('#aj').addEventListener('pointerdown', e => e.stopPropagation());
+$('#aj').addEventListener('mouseleave', () => $('#aj').classList.remove('open'));
+addEventListener('storage', e => { if (e.key === AJ_KEY) { try { Object.assign(CFG, AJ_BASE, JSON.parse(e.newValue) || {}); } catch (x) {} ajApply(false); } });
+document.body.classList.toggle('letras', CFG.letras > 0); ajDraw();
+
 layout(); enableDrag(); render(); altStart();
 heartbeat();
 setInterval(heartbeat, 1000);

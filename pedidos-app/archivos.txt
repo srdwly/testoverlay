@@ -26,3 +26,5 @@ public/brasas.html
 lib/cuerpos.mjs
 lib/eventos.mjs
 public/eventos-visor.html
+probar-ia.mjs
+probar-ia.bat

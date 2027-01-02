@@ -8,7 +8,7 @@
   LIVE FX (OBS, fuente de navegador 1080×1920): corazones con gestos + notas musicales con los taps.
     ❤   Corazón coreano con la mano de rasgueo, sostenido → corazones desde los dedos
     ❤❤  Corazón con las dos manos → corazón grande con aro de luz
-    🤲  Manos abiertas juntas (palmas arriba) → corazón de cristal flotando con anillo de luz
+    🤲  Manos abiertas juntas (palmas arriba) → corazón de cristal que sube meciéndose y se desvanece
     🎵  Taps del live (TikFinity) → notas que suben desde abajo: más taps, más notas (con tope)
     (El modo estrella del brazo arriba y los truenos están apagados: star=1 / trueno=1 para volver a usarlos.)
 
@@ -360,8 +360,8 @@ function burst(x, y, big = false) {
 function easeOutBack(x) { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
 
 
-// ── 🤲 Manos abiertas juntas (palmas hacia arriba): aparece un corazón de cristal flotando sobre las manos,
-//    con un anillo de luz alrededor y destellos. Todo son sprites pintados UNA vez; la GPU solo los mueve.
+// ── 🤲 Manos abiertas juntas (palmas hacia arriba): aparece un corazón de cristal sobre las manos,
+//    sube meciéndose y se desvanece. Todo son sprites pintados UNA vez; la GPU solo los mueve.
 const OFFER = (() => {
   const S = 256, mk = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return `url(${GPU.spriteURL(c)})`; };
   const heart = mk(S * 2, S * 2, (o) => {
@@ -381,62 +381,22 @@ const OFFER = (() => {
     o.lineWidth = S * 0.025; o.strokeStyle = 'rgba(255,255,255,.75)'; heartPath(o, s * 0.985); o.stroke();
     o.fillStyle = 'rgba(255,255,255,.9)'; o.beginPath(); o.ellipse(-s * 0.26, -s * 0.27, s * 0.09, s * 0.045, -0.7, 0, Math.PI * 2); o.fill();
   });
-  const halo = mk(S * 2, S * 2, (o) => {
-    const g = o.createRadialGradient(S, S, 0, S, S, S);
-    g.addColorStop(0, 'rgba(255,200,245,.55)'); g.addColorStop(0.45, 'rgba(170,140,255,.25)'); g.addColorStop(1, 'rgba(120,200,255,0)');
-    o.fillStyle = g; o.fillRect(0, 0, S * 2, S * 2);
-  });
-  // anillo: mitad de atrás (va detrás del corazón) y mitad de adelante (encima) → parece que lo rodea
-  const ring = (front) => mk(S * 4, S, (o, w, h) => {
-    o.translate(w / 2, h / 2);
-    const g = o.createLinearGradient(-w / 2, 0, w / 2, 0);
-    g.addColorStop(0, '#7df9ff'); g.addColorStop(0.3, '#b98cff'); g.addColorStop(0.55, '#ff8fd8'); g.addColorStop(0.8, '#ffe27a'); g.addColorStop(1, '#7df9ff');
-    o.strokeStyle = g; o.shadowColor = '#c9a6ff'; o.shadowBlur = S * 0.08;
-    for (const [lw, a] of [[S * 0.09, 0.35], [S * 0.035, 1]]) {
-      o.globalAlpha = a; o.lineWidth = lw; o.beginPath();
-      o.ellipse(0, 0, w * 0.44, h * 0.3, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2); o.stroke();
-    }
-  });
-  const ringBack = ring(false), ringFront = ring(true);
-  const spark = mk(64, 64, (o) => {
-    o.translate(32, 32); o.fillStyle = '#fff'; o.shadowColor = '#fff'; o.shadowBlur = 10;
-    o.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? 5 : 26; o.lineTo(Math.cos(a) * r, Math.sin(a) * r); } o.closePath(); o.fill();
-  });
-  return { heart, halo, ringBack, ringFront, spark };
+  return { heart };
 })();
 let lastOffer = -1e9;
 function offer(x, y) {
-  const now = performance.now(); if (now - lastOffer < 1500 || GPU.live > MAX_LIVE - 12) return; lastOffer = now;
+  const now = performance.now(); if (now - lastOffer < 1500 || GPU.live > MAX_LIVE - 2) return; lastOffer = now;
   const u = Math.min(W, H * 0.5625) / 1080;                // escala: 1 = lienzo 1080 de ancho
-  const hs = 420 * u, T = 3400, tilt = -0.28;
-  const bob = (k) => Math.sin(k * Math.PI * 4) * 10 * u;
-  // halo detrás
-  const h = GPU.take('spr'); h.style.backgroundImage = OFFER.halo;
-  GPU.run(h, hs * 2, hs * 2, [{ x, y, s: 0.2, o: 0 }, { x, y: y - 20 * u, s: 1, o: 1, off: 0.12 }, { x, y: y - 30 * u, s: 1.05, o: 0.8, off: 0.8 }, { x, y: y - 160 * u, s: 0.9, o: 0 }], T, 'ease-out');
-  // anillo (atrás), corazón, anillo (adelante): se crean en ese orden → quedan apilados así
-  const ringFrames = [0, 0.1, 0.18, 0.35, 0.5, 0.65, 0.8, 1].map(k => ({ x, y: y - 30 * u + bob(k) - (k > 0.8 ? (k - 0.8) / 0.2 * 130 * u : 0),
-    r: tilt, s: k < 0.1 ? 0.3 + k / 0.1 * 0.8 : k < 0.18 ? 1.1 - (k - 0.1) / 0.08 * 0.1 : 1 + 0.04 * Math.sin(k * 20), o: k < 0.1 ? k / 0.1 : k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1, off: k }));
-  const rb = GPU.take('spr'); rb.style.backgroundImage = OFFER.ringBack; GPU.run(rb, hs * 2, hs * 0.5, ringFrames, T);
-  const hf = [0, 0.08, 0.14, 0.2, 0.35, 0.5, 0.65, 0.8, 1].map(k => ({ x, y: y + (k < 0.14 ? (1 - k / 0.14) * 90 * u : 0) - 30 * u + bob(k) - (k > 0.8 ? (k - 0.8) / 0.2 * 150 * u : 0),
-    r: 0.08 * Math.sin(k * Math.PI * 3), s: k < 0.14 ? 0.2 + easeOutBack(k / 0.14) * 0.8 : 1 + 0.03 * Math.sin(k * 25), o: k < 0.08 ? k / 0.08 : k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1, off: k }));
+  const hs = 420 * u, T = 3200;
+  // solo el corazón: nace desde las palmas con un pequeño rebote, sube meciéndose y se desvanece mientras sube
+  const rise = 520 * u, ks = [0, 0.06, 0.12, 0.18, 0.3, 0.42, 0.54, 0.66, 0.78, 0.9, 1];
+  const hf = ks.map(k => {
+    const pop = k < 0.12 ? 0.2 + easeOutBack(k / 0.12) * 0.8 : 1 + 0.025 * Math.sin(k * 30);   // late suavecito
+    const up = k < 0.12 ? (1 - k / 0.12) * 60 * u : -Math.pow((k - 0.12) / 0.88, 1.3) * rise;    // sube cada vez un poco más rápido
+    return { x: x + Math.sin(k * Math.PI * 3) * 28 * u, y: y - 30 * u + up, r: 0.1 * Math.sin(k * Math.PI * 3 + 0.6),
+             s: pop * (1 - Math.max(0, k - 0.5) * 0.35), o: k < 0.06 ? k / 0.06 : k < 0.35 ? 1 : 1 - (k - 0.35) / 0.65, off: k };
+  });
   const he = GPU.take('spr'); he.style.backgroundImage = OFFER.heart; GPU.run(he, hs, hs, hf, T);
-  const rf = GPU.take('spr'); rf.style.backgroundImage = OFFER.ringFront; GPU.run(rf, hs * 2, hs * 0.5, ringFrames, T);
-  // destellos que giran por la parte de adelante del anillo y chispitas que suben
-  for (let i = 0; i < 3; i++) {
-    const fr = [], ph = i / 3;
-    for (let k = 0; k <= 1.0001; k += 0.1) {
-      const a = (ph + k * 1.6) * Math.PI * 2, ex = Math.cos(a) * hs * 0.88, ey = Math.sin(a) * hs * 0.15;
-      const rx = ex * Math.cos(tilt) - ey * Math.sin(tilt), ry = ex * Math.sin(tilt) + ey * Math.cos(tilt);
-      fr.push({ x: x + rx, y: y - 30 * u + ry + bob(k) - (k > 0.8 ? (k - 0.8) / 0.2 * 130 * u : 0), r: k * 6, s: Math.sin(a) > 0 ? 1 : 0.35, o: (k < 0.12 || k > 0.9 ? 0 : 1) * (Math.sin(a) > 0 ? 1 : 0.25), off: k });
-    }
-    const sp = GPU.take('spr'); sp.style.backgroundImage = OFFER.spark; GPU.run(sp, 34 * u, 34 * u, fr, T);
-  }
-  for (let i = 0; i < 7; i++) {
-    const sx = x + (Math.random() - 0.5) * hs * 1.3, sy = y + (Math.random() - 0.3) * hs * 0.4, d0 = 0.15 + Math.random() * 0.4, sz = (14 + Math.random() * 18) * u;
-    const sp = GPU.take('spr'); sp.style.backgroundImage = OFFER.spark;
-    GPU.run(sp, sz, sz, [{ x: sx, y: sy, s: 0, o: 0 }, { x: sx, y: sy, s: 0, o: 0, off: d0 }, { x: sx, y: sy - 60 * u, s: 1, o: 1, off: d0 + 0.1 },
-                         { x: sx + (Math.random() - 0.5) * 40 * u, y: sy - 240 * u, s: 0.3, o: 0 }], T);
-  }
 }
 
   return { burst, spawnHeart, offer, MAX_LIVE };
@@ -841,7 +801,7 @@ function onLandmarks(hands, strumIdx, now) {
 
   if (OFRENDA && !event && hands.length === 2 && isOfferGesture(hands[0], hands[1])) {
     state.offer++;
-    if (state.offer >= 5 && now - state.lastOffer > 3000) {
+    if (state.offer >= 3 && now - state.lastOffer > 3000) {
       const A = hands[0], B = hands[1];
       const nx = (A[0].x + B[0].x + A[12].x + B[12].x) / 4;
       const ny = Math.min(A[12].y, B[12].y) * 0.55 + (A[0].y + B[0].y) / 2 * 0.45;   // sobre las palmas

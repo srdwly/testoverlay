@@ -42,6 +42,7 @@
     -- corazón --
     hearthold=1000              ms que hay que sostener el gesto (1000 ≈ tu hold=30)
     sens=1                      >1 más permisivo · <1 más estricto
+    arriba=0.5                  mano hacia arriba (así rasgueando con la púa no cuenta); 0 = sin esta regla
     hueco=250                   ms que el gesto puede "perderse" sin reiniciar la cuenta
     -- modo estrella --
     above=0.15                  cuánto por encima del hombro debe pasar la mano
@@ -689,13 +690,20 @@ function heartChecks(L) {
   const thumbOut = d(L[4], L[0]) > d(L[6], L[0]) * (1.0 / SENS);
   const cross = Math.min(d(L[4], L[7]), d(L[4], L[8]), d(L[3], L[7])) / size < 0.32 * SENS
              && d(L[4], L[8]) / size < 0.5 * SENS;
-  return { ok: others && indexOut && thumbOut && cross, others, indexOut, thumbOut, cross };
+  // 5. mano hacia ARRIBA: la punta del pulgar bien por encima de la muñeca. Al rasguear, la púa se agarra
+  //    parecido (pulgar + índice), pero con la mano apuntando hacia abajo → no cuenta.
+  const upright = (L[0].y - L[4].y) * ASPECT / size > UPRIGHT;
+  return { ok: others && indexOut && thumbOut && cross && upright, others, indexOut, thumbOut, cross, upright };
 }
 const isFingerHeart = (L) => heartChecks(L).ok;
 
 /* Corazón grande con las dos manos (desactivado por defecto; activar con twohand=1). */
 function isTwoHandHeart(A, B) {
   const size = (handSize(A) + handSize(B)) / 2;
+  // A veces MediaPipe ve la MISMA mano dos veces (muñecas casi encima): eso no es un corazón de dos manos.
+  if (d(A[0], B[0]) / size < 1.0) return false;
+  // Como el de una mano: los dedos por encima de las muñecas (no con las manos hacia abajo tocando)
+  if (A[8].y > A[0].y || B[8].y > B[0].y) return false;
   return d(A[8], B[8]) / size < 0.45 * SENS && d(A[4], B[4]) / size < 0.45 * SENS;
 }
 
@@ -719,6 +727,7 @@ function pickStrumHand(landmarks, handedness) {
 const state = { held: 0, two: 0, lastFire: 0, lastStream: 0 };
 
 const HEART_GAP_MS = num('hueco', 250);   // un cuadro suelto que no reconoce el gesto ya no reinicia la cuenta
+const UPRIGHT = num('arriba', 0.5);       // cuánto más arriba que la muñeca debe estar el pulgar (en tamaños de mano)
 function onLandmarks(hands, strumIdx, now) {
   syncAspect();
   let event = null;
@@ -874,7 +883,7 @@ function drawDebug() {
     });
     const mk = (b) => b ? '✔' : '✘';
     lines.push(checks ? (checks.far ? '  mano muy lejos'
-      : `  doblados ${mk(checks.others)}  índice ${mk(checks.indexOut)}  pulgar ${mk(checks.thumbOut)}  cruce ${mk(checks.cross)}`)
+      : `  doblados ${mk(checks.others)}  índice ${mk(checks.indexOut)}  pulgar ${mk(checks.thumbOut)}  cruce ${mk(checks.cross)}  arriba ${mk(checks.upright)}`)
       : '  no se ve la mano de rasgueo');
     const pct = Math.min(1, state.held / HEART_HOLD_MS);
     lines.push(`  sostener: ${'█'.repeat(Math.round(pct * 20)).padEnd(20, '·')} ${Math.round(pct * 100)}%`);

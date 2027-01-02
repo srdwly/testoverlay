@@ -122,7 +122,7 @@ function pedido(m, busqueda, fuente, ref = null) {
   const it = cola.agregar(m, busqueda, fuente, ref);
   if (it && !(it.tambien || []).includes(m.nombre)) aviso(`🎵 ${m.nombre} pidió: ${nombreCancion}${fuente === 'ia?' ? ' (no muy segura)' : ''}`);
 }
-const detector = new Detector(cfg, pedido, aviso);
+const detector = new Detector(cfg, pedido, aviso, d => registrar({ tipo: 'error-ia', ...d }));   // el motivo queda en registros/
 if (cfg.detector === 'ia' && !cfg.claveAnthropic) aviso('Sin clave de Anthropic en config.json: detecto pedidos con reglas (pon…, toca…, !cancion …)');
 
 cola.on('aviso', aviso);

@@ -44,9 +44,17 @@ ${catalogo.map(x => '- ' + x).join('\n')}` : ''}
 Si ningún mensaje es un pedido, devuelve una lista vacía.`;
 }
 
+// texto corto y claro del error de la API (HTTP + mensaje), sin la clave
+export function motivo(e) {
+  const st = e?.status ? `HTTP ${e.status}: ` : '';
+  const m = e?.error?.error?.message || e?.message || String(e);
+  return (st + m).replace(/sk-ant-[\w-]+/g, 'sk-ant-…').slice(0, 300);
+}
+
 export class Detector {
-  constructor(cfg, alPedido, alAviso) {
-    this.cfg = cfg; this.alPedido = alPedido; this.alAviso = alAviso || (() => {});
+  constructor(cfg, alPedido, alAviso, alError) {
+    this.cfg = cfg; this.alPedido = alPedido; this.alAviso = alAviso || (() => {}); this.alError = alError || (() => {});
+    this.ultimoError = null;   // { texto, t }: para avisar y registrar el motivo sin repetirlo en cada lote
     this.lote = []; this.ocupado = false; this.iaFallas = 0;
     this.cliente = cfg.claveAnthropic ? new Anthropic({ apiKey: cfg.claveAnthropic, maxRetries: 1, timeout: 20000 }) : null;
     this.usoTokens = { entrada: 0, salida: 0, llamadas: 0 };
@@ -81,10 +89,17 @@ export class Detector {
         const m = lote[p.i];
         if (m && p.busqueda && p.busqueda.trim()) this.alPedido(m, p.busqueda.trim().slice(0, 120), p.seguro ? 'ia' : 'ia?');
       }
-      this.iaFallas = 0;
+      if (this.iaFallas) this.alAviso('La IA volvió a responder');
+      this.iaFallas = 0; this.ultimoError = null;
     } catch (e) {
       this.iaFallas++;
-      this.alAviso('La IA no respondió (' + (e?.message || e) + '); uso las reglas para estos mensajes');
+      const texto = motivo(e), ahora = Date.now();
+      // el mismo motivo se avisa y se registra una vez cada 10 min (antes salía en cada lote y no quedaba guardado)
+      if (!this.ultimoError || this.ultimoError.texto !== texto || ahora - this.ultimoError.t > 10 * 60000) {
+        this.ultimoError = { texto, t: ahora };
+        this.alAviso('La IA no respondió (' + texto + '); uso las reglas para estos mensajes');
+        this.alError({ estado: e?.status || null, motivo: texto, fallasSeguidas: this.iaFallas });
+      }
       for (const m of lote) { const q = porReglas(m.texto); if (q) this.alPedido(m, q, 'reglas'); }
     } finally { this.ocupado = false; }
   }

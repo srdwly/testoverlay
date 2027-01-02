@@ -42,6 +42,7 @@
     -- corazón --
     hearthold=1000              ms que hay que sostener el gesto (1000 ≈ tu hold=30)
     sens=1                      >1 más permisivo · <1 más estricto
+    hueco=250                   ms que el gesto puede "perderse" sin reiniciar la cuenta
     -- modo estrella --
     above=0.15                  cuánto por encima del hombro debe pasar la mano
     starhold=3                  cuadros seguidos arriba para activar
@@ -663,7 +664,14 @@ addEventListener('keydown', (e) => {
 });
 
 // ───────────────────────── Detector: corazón coreano ─────────────────────────
-const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+/* Los puntos vienen normalizados (x ÷ ancho, y ÷ alto). En un cuadro vertical 1080×1920 eso encoge las
+   distancias verticales casi a la mitad: antes la mano parecía "muy lejos" y el cruce de dedos fallaba.
+   ASPECT = alto/ancho corrige las distancias a píxeles reales (en unidades del ancho). */
+let ASPECT = 1;
+const syncAspect = () => { const [fw, fh] = frameSize(); ASPECT = fh / (fw || 1) || 1; };
+const d = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * ASPECT);
+// Tamaño de la mano: el ancho de los nudillos casi no cambia cuando la mano apunta a la cámara (muñeca→nudillo sí se acorta)
+const handSize = (L) => Math.max(d(L[0], L[9]), d(L[5], L[17]));
 
 /* Landmarks MediaPipe: 0 muñeca · 1-4 pulgar · 5-8 índice · 9-12 medio · 13-16 anular · 17-20 meñique
    Corazón coreano (versión estricta, para que un puño NO cuente):
@@ -673,7 +681,7 @@ const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
      4. punta del pulgar y punta del índice cerca una de otra, cruzándose
    Además hay que mantenerlo `hold` cuadros seguidos. */
 function heartChecks(L) {
-  const size = d(L[0], L[9]);
+  const size = handSize(L);
   if (size < 0.04) return { ok: false, far: true };
   const curled = (tip, pip) => d(L[tip], L[0]) < d(L[pip], L[0]) * 1.0 * SENS;
   const others = [curled(12, 10), curled(16, 14), curled(20, 18)].filter(Boolean).length === 3;
@@ -687,7 +695,7 @@ const isFingerHeart = (L) => heartChecks(L).ok;
 
 /* Corazón grande con las dos manos (desactivado por defecto; activar con twohand=1). */
 function isTwoHandHeart(A, B) {
-  const size = (d(A[0], A[9]) + d(B[0], B[9])) / 2;
+  const size = (handSize(A) + handSize(B)) / 2;
   return d(A[8], B[8]) / size < 0.45 * SENS && d(A[4], B[4]) / size < 0.45 * SENS;
 }
 
@@ -702,17 +710,17 @@ function pickStrumHand(landmarks, handedness) {
     const order = landmarks.map((L, i) => i).sort((a, b) => landmarks[a][0].x - landmarks[b][0].x);
     return [HAND === 'left' ? order[0] : order[order.length - 1]];
   }
-  if (landmarks.length === 1) {
-    const label = handedness?.[0]?.[0]?.categoryName;
-    if (!label) return [0];
-    return label === (HAND === 'left' ? 'Left' : 'Right') ? [0] : [];
-  }
+  // Con UNA sola mano a la vista se usa esa: la etiqueta Left/Right de MediaPipe salió al revés en tu cámara
+  // (tu mano de rasgueo venía como "Right") y por eso casi nunca se revisaba el gesto.
+  if (landmarks.length === 1) return [0];
   return [];
 }
 
 const state = { held: 0, two: 0, lastFire: 0, lastStream: 0 };
 
+const HEART_GAP_MS = num('hueco', 250);   // un cuadro suelto que no reconoce el gesto ya no reinicia la cuenta
 function onLandmarks(hands, strumIdx, now) {
+  syncAspect();
   let event = null;
   if (TWOHAND && hands.length === 2 && isTwoHandHeart(hands[0], hands[1])) {
     state.two++;
@@ -728,6 +736,7 @@ function onLandmarks(hands, strumIdx, now) {
   const L = strumIdx.length ? hands[strumIdx[0]] : null;
   if (L && isFingerHeart(L)) {
     if (!state.heldSince) state.heldSince = now;
+    state.lastSeen = now;
     state.held = now - state.heldSince;
     const nx = (L[4].x + L[7].x) / 2, ny = (L[4].y + L[7].y) / 2 - 0.02;
     if (state.held >= HEART_HOLD_MS && !event) {
@@ -737,7 +746,7 @@ function onLandmarks(hands, strumIdx, now) {
         event = { type: 'heart', big: false, small: true, nx, ny }; state.lastStream = now;
       }
     }
-  } else { state.held = 0; state.heldSince = 0; }
+  } else if (!state.lastSeen || now - state.lastSeen > HEART_GAP_MS) { state.held = 0; state.heldSince = 0; }
   return event;
 }
 
